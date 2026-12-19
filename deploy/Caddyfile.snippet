@@ -7,6 +7,7 @@
 		@activepath_write not method GET HEAD
 		respond @activepath_write "Read-only." 405
 		root * /srv
+		encode gzip
 		header X-Robots-Tag "noindex, nofollow"
 		header Cache-Control "public, max-age=120"
 		file_server {

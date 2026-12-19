@@ -8,8 +8,23 @@ BASE = os.environ.get("ACTIVEPATH_PUBLIC_BASE", "http://localhost:8080/activepat
 log = logging.getLogger("activepath")
 _locks = {}
 
+ASSETS = ("foothills-red-disc.svg", "favicon.svg", "favicon-32.png", "apple-touch-icon.png",
+          "instrument-sans-latin.woff2", "instrument-sans-latin-ext.woff2")
+
+def publish_assets():
+    """Copy the shared brand assets (fonts, sun mark, favicons) to <public>/assets when they changed."""
+    src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+    d = os.path.join(PUBLIC, "assets"); os.makedirs(d, exist_ok=True); os.chmod(d, 0o755)
+    for fn in ASSETS:
+        data = open(os.path.join(src, fn), "rb").read(); dst = os.path.join(d, fn)
+        if os.path.exists(dst) and open(dst, "rb").read() == data: continue
+        tmp = os.path.join(d, "." + fn + ".tmp")
+        with open(tmp, "wb") as f: f.write(data)
+        os.chmod(tmp, 0o644); os.replace(tmp, dst)
+
 def publish(r):
     """Write index.html, <slug>.gpx, preview.png for one route (atomic per file)."""
+    publish_assets()
     d = os.path.join(PUBLIC, r["id"]); os.makedirs(d, exist_ok=True); os.chmod(d, 0o755)
     old = [f for f in os.listdir(d) if f.endswith(".gpx")]
     files = {"index.html": render.share_page(r, BASE).encode(), render.gpx_name(r): engine.gpx(r).encode(), "preview.png": render.preview_png(r)}
@@ -43,13 +58,18 @@ def _enrich_bg(rid, retries=(0, 30, 120, 300, 900)):
         time.sleep(wait)
         try:
             r = engine.load(rid)
-            if engine.refresh_osm(r): publish(engine.load(rid)); return
+            done = engine.refresh_osm(r); publish(engine.load(rid))
+            if done: return
         except ToolError: return  # route deleted meanwhile
         except Exception: log.exception("background enrich failed for a route")
 
 def plan_route(a):
-    r = engine.build(a["waypoints"], a.get("profile", "path"), a.get("name"), a.get("region"), bool(a.get("round_trip")),
-                     a.get("avg_speed_mph"), osm=False)
+    keep = None
+    if a.get("route_id"): keep = engine.load(a["route_id"])  # update in place: same share link
+    r = engine.build(a["waypoints"], a.get("profile", "path"), a.get("name") or (keep or {}).get("name"), a.get("region"), bool(a.get("round_trip")),
+                     a.get("avg_speed_mph"), osm=False, no_repeat=bool(a.get("no_repeat")), avoid=a.get("avoid"))
+    if keep:
+        new_id = r["id"]; r["id"] = keep["id"]; r["created"] = keep["created"]; engine.save(r); engine.delete(new_id); unpublish(new_id)
     publish(r)
     t = threading.Thread(target=_enrich_bg, args=(r["id"],), daemon=True); t.start(); t.join(float(a.get("_wait", 40)))
     r = engine.load(r["id"])
@@ -69,7 +89,8 @@ def compare_profiles(a):
 def route_summary(a):
     r = engine.load(a["route_id"])
     if a.get("refresh_osm"):
-        if engine.refresh_osm(r): r = engine.load(r["id"]); publish(r)
+        r["osm_enriched"] = False; r["bike_network"] = None; engine.save(r)
+        engine.refresh_osm(r); r = engine.load(r["id"]); publish(r)
     return _summary(r)
 
 def elevation_profile(a):
@@ -115,9 +136,13 @@ def delete_route(a):
     engine.load(a["route_id"]); unpublish(a["route_id"]); engine.delete(a["route_id"])
     return {"deleted": a["route_id"], "note": "Share link, GPX and preview are gone."}
 
-WP = {"type": "array", "minItems": 2, "maxItems": 25, "description": "Ordered stops: start, optional vias, end. Each is an address/place string (e.g. '100 N Stone Ave, Tucson', 'Congress St & 6th Ave, Tucson') or an object {lat, lon, label?}. Use vias to force a path, e.g. a point on the Rillito path.",
-      "items": {"anyOf": [{"type": "string"}, {"type": "object", "properties": {"lat": {"type": "number"}, "lon": {"type": "number"}, "label": {"type": "string"}}, "required": ["lat", "lon"]}]}}
-PROF = {"type": "string", "enum": ["path", "gravel", "road", "mtb"], "description": "path = max dedicated bike paths (e.g. Tucson's Loop), accepts detours; gravel = gravel bike, avoids traffic, likes unpaved; road = road bike, paved, low-traffic but direct; mtb = mountain bike, prefers trails/singletrack."}
+WPO = {"type": "object", "properties": {
+    "lat": {"type": "number"}, "lon": {"type": "number"}, "query": {"type": "string", "description": "Address/place to geocode (instead of lat/lon)"},
+    "label": {"type": "string"}, "kind": {"type": "string", "enum": ["via", "stop", "sight"], "description": "via = just routing; stop = planned stop (food, drinks, coffee...); sight = tour highlight"},
+    "name": {"type": "string"}, "category": {"type": "string", "description": "For stops, e.g. 'Sonoran hot dogs', 'Brewery (patio)'"}, "note": {"type": "string"}}}
+WP = {"type": "array", "minItems": 2, "maxItems": 25, "description": "Ordered points: start, vias/stops/sights, end. Each is an address/place string (e.g. '100 N Stone Ave, Tucson') or an object (lat/lon or query, plus optional kind/name/category/note). Use vias to force a path, e.g. a point on the Rillito path. For a loop, repeat the start at the end.",
+      "items": {"anyOf": [{"type": "string"}, WPO]}}
+PROF = {"type": "string", "enum": ["path", "quiet", "gravel", "road", "mtb"], "description": "path = max dedicated bike paths (e.g. Tucson's Loop), accepts long detours; quiet = least car traffic and fewest arterials without big detours (good for recovery/social rides); gravel = gravel bike, avoids traffic, likes unpaved; road = road bike, paved, low-traffic but direct; mtb = mountain bike, prefers trails/singletrack."}
 RID = {"type": "string", "description": "route_id from plan_route / list_routes"}
 REG = {"type": "string", "description": "Optional geocoding bias: tucson, nyc, la, milwaukee"}
 RO = {"readOnlyHint": True, "openWorldHint": False}
@@ -127,7 +152,11 @@ TOOLS = {  # name: (annotations, description, schema, fn)
     "plan_route": (dict(W, title="Plan a bike route"),
         "Plan a bike route and publish its share page. Returns distance, climbing, est. time, % on dedicated bike paths vs roads vs gravel, named stretches, key stops (water, restrooms, bike shops, cafes), and links (share page with interactive map, GPX, preview PNG). Preloaded map data: Arizona/Tucson, NYC, LA, Milwaukee; other places worldwide download automatically on first use (adds ~10-60 s).",
         {"type": "object", "properties": {"waypoints": WP, "profile": PROF, "name": {"type": "string", "description": "Optional route title"}, "region": REG,
-         "round_trip": {"type": "boolean", "description": "Return to the start at the end"}, "avg_speed_mph": {"type": "number", "description": "For the time estimate (default path 13, gravel 12, road 16)"}},
+         "round_trip": {"type": "boolean", "description": "Return to the start at the end"}, "avg_speed_mph": {"type": "number", "description": "For the time estimate (default path/quiet 13, gravel 12, road 16, mtb 9)"},
+         "no_repeat": {"type": "boolean", "description": "For loops: later legs avoid roads already ridden (except near their own start/end)"},
+         "avoid": {"type": "array", "maxItems": 50, "description": "Areas the route must not enter, e.g. to force a shortcut instead of riding all the way around",
+                   "items": {"type": "object", "properties": {"lat": {"type": "number"}, "lon": {"type": "number"}, "radius_m": {"type": "number", "description": "20-5000, default 300"}}, "required": ["lat", "lon"]}},
+         "route_id": {"type": "string", "description": "Update this existing route in place (keeps its share link)"}},
          "required": ["waypoints"]}, plan_route),
     "compare_profiles": (dict(W, title="Compare road / gravel / path"),
         "Plan the same waypoints with several profiles (default path, gravel, road) and compare distance, climbing and path/road/gravel share.",

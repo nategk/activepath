@@ -11,9 +11,9 @@ UA = "activepath/1.0 (self-hosted bike route planner)"
 OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
             "https://overpass.kumi.systems/api/interpreter",
             "https://maps.mail.ru/osm/tools/overpass/api/interpreter"]
-PROFILES = {"path": "path", "gravel": "gravel", "road": "road", "mtb": "mtb"}
-PROFILE_LABEL = {"path": "Max bike path", "gravel": "Gravel", "road": "Road", "mtb": "Mountain bike"}
-DEFAULT_MPH = {"path": 13.0, "gravel": 12.0, "road": 16.0, "mtb": 9.0}
+PROFILES = {"path": "path", "quiet": "quiet", "gravel": "gravel", "road": "road", "mtb": "mtb"}
+PROFILE_LABEL = {"path": "Max bike path", "quiet": "Quiet streets", "gravel": "Gravel", "road": "Road", "mtb": "Mountain bike"}
+DEFAULT_MPH = {"path": 13.0, "quiet": 13.0, "gravel": 12.0, "road": 16.0, "mtb": 9.0}
 REGIONS = {  # name -> (lat, lon) used to bias geocoding
     "tucson": (32.2226, -110.9747), "nyc": (40.7128, -74.0060), "la": (34.0522, -118.2437), "milwaukee": (43.0389, -87.9065)}
 M_PER_MI, FT_PER_M = 1609.344, 3.28084
@@ -132,8 +132,9 @@ PAVED = {"asphalt", "concrete", "paved", "paving_stones", "concrete:plates", "co
 CATS = ["bike_path", "bike_lane", "quiet_road", "busy_road", "gravel", "trail", "other"]
 CAT_LABEL = {"bike_path": "Bike path", "bike_lane": "Road w/ bike lane", "quiet_road": "Quiet road", "busy_road": "Busy road",
              "gravel": "Gravel / dirt road", "trail": "Trail / singletrack", "other": "Sidewalk / other"}
-CAT_COLOR = {"bike_path": "#16a34a", "bike_lane": "#2563eb", "quiet_road": "#f59e0b", "busy_road": "#dc2626",
-             "gravel": "#a16207", "trail": "#7c3aed", "other": "#6b7280"}
+# Active Path palette (Field Kit). Sun red #FF3F3F is reserved for the sun mark and the active route.
+CAT_COLOR = {"bike_path": "#999A67", "bike_lane": "#4E4F3D", "quiet_road": "#C19862", "busy_road": "#8C4A2F",
+             "gravel": "#B5A27E", "trail": "#6E7048", "other": "#BFB39A"}
 QUIET = {"residential", "living_street", "service", "unclassified", "road"}
 BUSY = {"primary", "primary_link", "secondary", "secondary_link", "tertiary", "tertiary_link", "trunk", "trunk_link"}
 
@@ -153,9 +154,11 @@ def classify(t):
     return "bike_lane" if lane else "busy_road"
 
 # ---------------------------------------------------------------- routing
-def brouter(points, profile):
+def brouter(points, profile, nogos=None):
     lonlats = "|".join(f"{p[1]:.6f},{p[0]:.6f}" for p in points)
-    url = f"{BROUTER}/brouter?" + urllib.parse.urlencode({"lonlats": lonlats, "profile": PROFILES[profile], "alternativeidx": 0, "format": "geojson"})
+    q = {"lonlats": lonlats, "profile": PROFILES[profile], "alternativeidx": 0, "format": "geojson"}
+    if nogos: q["nogos"] = "|".join(nogos)
+    url = f"{BROUTER}/brouter?" + urllib.parse.urlencode(q)
     try: raw = _get(url, 130)
     except urllib.error.HTTPError as e:
         msg = e.read().decode(errors="replace")[:300]
@@ -163,6 +166,51 @@ def brouter(points, profile):
     except Exception as e: raise ToolError(f"Routing engine unavailable ({type(e).__name__}).")
     try: return json.loads(raw)["features"][0]
     except Exception: raise ToolError("Routing failed: " + raw.decode(errors="replace")[:300])
+
+def route(points, profile, no_repeat=False, reuse_near_m=1200, spacing=110, max_circles=900, avoid=None):
+    """Route all points. With no_repeat, route leg by leg and forbid each new leg from re-using earlier legs,
+    except within reuse_near_m of the new leg's own start/end (so spurs to the house or a stop still work)."""
+    avoid = list(avoid or [])
+    if not no_repeat or len(points) < 3: return brouter(points, profile, avoid or None)
+    legs, prev = [], []  # prev: sampled (lat, lon) of earlier legs
+    for i in range(len(points) - 1):
+        a, b = points[i], points[i + 1]
+        nog = [f"{lo:.6f},{la:.6f},45" for la, lo in prev if hav((la, lo), a) > reuse_near_m and hav((la, lo), b) > reuse_near_m]
+        if len(nog) > max_circles: nog = nog[::len(nog) // max_circles + 1]
+        try: f = brouter([a, b], profile, (avoid + nog) or None)
+        except ToolError: f = brouter([a, b], profile, avoid or None)  # no way around: allow repeats on this leg
+        legs.append(f)
+        co = f["geometry"]["coordinates"]; last = None
+        for c in co:
+            if last is None or hav(last, (c[1], c[0])) >= spacing: prev.append((c[1], c[0])); last = (c[1], c[0])
+    coords, msgs = [], None
+    for f in legs:
+        c = f["geometry"]["coordinates"]; coords += c if not coords else c[1:]
+        m = f["properties"].get("messages") or []
+        msgs = (m[:1] + m[1:]) if msgs is None else msgs + m[1:]
+    pr = {k: str(sum(float(f["properties"].get(k, 0) or 0) for f in legs)) for k in ("track-length", "filtered ascend", "total-time", "cost")}
+    pr["messages"] = msgs
+    return {"type": "Feature", "geometry": {"type": "LineString", "coordinates": coords}, "properties": pr}
+
+def count_turns(cum, pts, bounds, min_angle=50, arm=25.0):
+    """Turns a rider would notice: at each change of way (BRouter message boundary), heading change > min_angle."""
+    def at(d):
+        lo, hi = 0, len(cum) - 1
+        while hi - lo > 1:
+            m = (lo + hi) // 2
+            if cum[m] < d: lo = m
+            else: hi = m
+        return pts[hi]
+    def brg(p, q):
+        y = math.sin(math.radians(q[1] - p[1])) * math.cos(math.radians(q[0]))
+        x = math.cos(math.radians(p[0])) * math.sin(math.radians(q[0])) - math.sin(math.radians(p[0])) * math.cos(math.radians(q[0])) * math.cos(math.radians(q[1] - p[1]))
+        return math.degrees(math.atan2(y, x))
+    n, last = 0, -1e9
+    for d in bounds:
+        if d - arm <= 0 or d + arm >= cum[-1] or d - last < 40: continue
+        a, b, c = at(d - arm), at(d), at(d + arm)
+        if abs((brg(b, c) - brg(a, b) + 180) % 360 - 180) >= min_angle: n += 1; last = d
+    return n
 
 def analyze(feat):
     co = feat["geometry"]["coordinates"]; pr = feat["properties"]
@@ -271,6 +319,24 @@ def overpass(pts, cum):
     q += ''.join(f"nwr{f}({bb});" for f, _, _ in STOP_RULES)
     q += ');out tags geom qt;'
     return _overpass_race(q)
+
+def bike_network(pts, pad=0.015, max_pts=60000):
+    """Dedicated bike paths around the route (for the map's toggleable layer). Returns list of [[lat, lon], ...] or None."""
+    la = [p[0] for p in pts]; lo = [p[1] for p in pts]
+    bb = f"{min(la)-pad:.4f},{min(lo)-pad:.4f},{max(la)+pad:.4f},{max(lo)+pad:.4f}"
+    q = (f'[out:json][timeout:90];(way["highway"="cycleway"]({bb});way["highway"~"^(path|footway|track)$"]["bicycle"="designated"]({bb}););'
+         'out geom qt;')
+    els = _overpass_race(q, 100)
+    if els is None: return None
+    lines, n = [], 0
+    for e in els:
+        g = e.get("geometry") or []
+        if len(g) < 2: continue
+        line = [[round(x["lat"], 5), round(x["lon"], 5)] for x in g]
+        if len(line) > 6: line = line[:1] + line[1:-1:2] + line[-1:]  # light thinning
+        lines.append(line); n += len(line)
+        if n > max_pts: break
+    return lines
 
 def enrich(pts, cum, ivs):
     els = overpass(pts, cum)
@@ -381,11 +447,18 @@ def resolve_waypoints(wps, region=None):
     if len(wps) > 25: raise ToolError("At most 25 waypoints.")
     near = region_center(region); out = []
     for w in wps:
+        extra = {}
+        if isinstance(w, dict):
+            kind = str(w.get("kind") or "via").lower()
+            if kind not in ("via", "stop", "sight"): raise ToolError("waypoint kind must be via, stop or sight.")
+            extra = {"kind": kind, **{k: str(w[k])[:200] for k in ("name", "note", "category") if w.get(k)}}
         if isinstance(w, dict) and "lat" in w and "lon" in w:
-            out.append({"lat": float(w["lat"]), "lon": float(w["lon"]), "label": str(w.get("label") or f'{w["lat"]:.5f},{w["lon"]:.5f}'), "query": None})
+            out.append({"lat": float(w["lat"]), "lon": float(w["lon"]), "label": str(w.get("label") or w.get("name") or f'{w["lat"]:.5f},{w["lon"]:.5f}'), "query": None, **extra})
+        elif isinstance(w, dict) and isinstance(w.get("query"), str) and w["query"].strip():
+            c = geocode(w["query"], near)[0]; out.append({"lat": c["lat"], "lon": c["lon"], "label": c["label"], "query": w["query"], **extra})
         elif isinstance(w, str) and w.strip():
             c = geocode(w, near)[0]; out.append({"lat": c["lat"], "lon": c["lon"], "label": c["label"], "query": w})
-        else: raise ToolError("Each waypoint must be a place/address string or {lat, lon}.")
+        else: raise ToolError("Each waypoint must be a place/address string, {lat, lon, ...} or {query, ...}.")
         near = (out[-1]["lat"], out[-1]["lon"])
     ensure_tiles([(w["lat"], w["lon"]) for w in out])
     for w in out:
@@ -393,12 +466,22 @@ def resolve_waypoints(wps, region=None):
             raise ToolError(f"No routable map data exists for {w['label']} ({w['lat']:.3f},{w['lon']:.3f}).")
     return out
 
-def build(waypoints, profile="path", name=None, region=None, round_trip=False, avg_speed_mph=None, osm=True):
+def _avoid(areas):
+    """[{lat, lon, radius_m}] -> BRouter nogo strings (hard avoid circles)."""
+    out = []
+    for a in areas or []:
+        try: la, lo, rad = float(a["lat"]), float(a["lon"]), float(a.get("radius_m", 300))
+        except (KeyError, TypeError, ValueError): raise ToolError("Each avoid area needs lat, lon and optional radius_m.")
+        if not (-90 <= la <= 90 and -180 <= lo <= 180 and 20 <= rad <= 5000): raise ToolError("avoid: radius_m must be 20-5000 and coordinates valid.")
+        out.append(f"{lo:.6f},{la:.6f},{rad:.0f}")
+    return out[:50]
+
+def build(waypoints, profile="path", name=None, region=None, round_trip=False, avg_speed_mph=None, osm=True, no_repeat=False, avoid=None):
     profile = (profile or "path").lower().replace("max_bike_path", "path").replace("path-preferred", "path").replace("path_preferred", "path")
-    if profile not in PROFILES: raise ToolError("profile must be one of: path, road, gravel, mtb.")
+    if profile not in PROFILES: raise ToolError("profile must be one of: path, quiet, road, gravel, mtb.")
     wps = resolve_waypoints(waypoints, region)
-    if round_trip: wps = wps + [dict(wps[0], label=wps[0]["label"])]
-    feat = brouter([(w["lat"], w["lon"]) for w in wps], profile)
+    if round_trip: wps = wps + [{k: v for k, v in wps[0].items() if k not in ("kind", "name", "note", "category")}]
+    feat = route([(w["lat"], w["lon"]) for w in wps], profile, no_repeat, avoid=_avoid(avoid))
     pts, cum, ele, ivs, pr = analyze(feat)
     ok, stops = None, None
     if osm:
@@ -407,6 +490,7 @@ def build(waypoints, profile="path", name=None, region=None, round_trip=False, a
     gain, loss, res = smooth_gain(cum, ele)
     maxg, climbs = grades(res)
     total = cum[-1]
+    arterial = sum(iv["b"] - iv["a"] for iv in ivs if iv.get("hw") in BUSY and not iv["hw"].startswith("tertiary"))
     share = {c: 0.0 for c in CATS}
     for iv in ivs: share[iv["cat"]] += iv["b"] - iv["a"]
     mph = float(avg_speed_mph or DEFAULT_MPH[profile])
@@ -418,12 +502,12 @@ def build(waypoints, profile="path", name=None, region=None, round_trip=False, a
         wmarks.append(round(cum[best] / M_PER_MI, 2)); j = best
     rid = new_id()
     title = name or f"{wps[0]['label'].split(',')[0]} to {wps[-1]['label'].split(',')[0]}" if not round_trip else (name or f"Loop from {wps[0]['label'].split(',')[0]}")
-    r = {"id": rid, "name": title[:120], "created": int(time.time()), "profile": profile, "avg_speed_mph": mph,
+    r = {"id": rid, "name": title[:120], "created": int(time.time()), "profile": profile, "avg_speed_mph": mph, "no_repeat": bool(no_repeat), "avoid": list(avoid or []),
          "waypoints": [dict(w, mi=m) for w, m in zip(wps, wmarks)],
          "stats": {"distance_mi": round(total / M_PER_MI, 2), "distance_km": round(total / 1000, 2),
                    "gain_ft": round(gain * FT_PER_M), "gain_m": round(gain), "loss_ft": round(loss * FT_PER_M),
                    "min_ele_ft": round(min(ele) * FT_PER_M), "max_ele_ft": round(max(ele) * FT_PER_M),
-                   "max_grade_pct": maxg, "est_time_min": round(hours * 60), "brouter_time_min": round(float(pr.get("total-time", 0)) / 60)},
+                   "max_grade_pct": maxg, "turns": count_turns(cum, pts, [iv["b"] for iv in ivs[:-1]]), "arterial_mi": round(arterial / M_PER_MI, 2), "est_time_min": round(hours * 60), "brouter_time_min": round(float(pr.get("total-time", 0)) / 60)},
          "share_pct": {c: round(v / total * 100, 1) if total else 0 for c, v in share.items()},
          "climbs": climbs[:15],
          "segments": segments(ivs),
@@ -437,12 +521,14 @@ def build(waypoints, profile="path", name=None, region=None, round_trip=False, a
 def summary(r, base, detail=True):
     s = r["stats"]; sh = r["share_pct"]
     out = {"route_id": r["id"], "name": r["name"], "profile": PROFILE_LABEL[r["profile"]],
-           "distance": f'{s["distance_mi"]} mi ({s["distance_km"]} km)', "climbing": f'{s["gain_ft"]} ft ({s["gain_m"]} m)',
+           "distance": f'{s["distance_mi"]} mi ({s["distance_km"]} km)', "climbing": f'{s["gain_ft"]} ft ({s["gain_m"]} m)', "ascent_ft": s["gain_ft"], "descent_ft": s["loss_ft"], "turns": s.get("turns"), "arterial_mi": s.get("arterial_mi"),
            "est_moving_time": f'{s["est_time_min"] // 60}h{s["est_time_min"] % 60:02d}m at ~{r["avg_speed_mph"]:g} mph',
            "max_grade_pct": s["max_grade_pct"], "elevation_range_ft": [s["min_ele_ft"], s["max_ele_ft"]],
            "surface_and_infra_pct": {CAT_LABEL[c]: v for c, v in sh.items() if v >= 0.1},
            "dedicated_path_pct": sh["bike_path"], "road_pct": round(sh["bike_lane"] + sh["quiet_road"] + sh["busy_road"], 1), "gravel_pct": sh["gravel"], "trail_pct": sh["trail"], "sidewalk_other_pct": sh["other"],
-           "waypoints": [{"label": w["label"], "mi": w["mi"]} for w in r["waypoints"]],
+           "waypoints": [{k: w[k] for k in ("label", "mi", "kind", "name", "category", "note") if w.get(k) is not None} for w in r["waypoints"]],
+           "planned_stops": [{"name": w.get("name") or w["label"], "category": w.get("category"), "mi": w["mi"], "note": w.get("note")} for w in r["waypoints"] if w.get("kind") == "stop"],
+           "tour_sights": [{"name": w.get("name") or w["label"], "mi": w["mi"], "note": w.get("note")} for w in r["waypoints"] if w.get("kind") == "sight"],
            "share_url": f'{base}/r/{r["id"]}', "gpx_url": f'{base}/r/{r["id"]}.gpx', "preview_png_url": f'{base}/r/{r["id"]}.png'}
     if detail:
         out["segments"] = [{k: v for k, v in sg.items() if k != "cat"} for sg in r["segments"]]
@@ -461,9 +547,13 @@ def profile_samples(r, n=80):
 def refresh_osm(r):
     pts = [(p[0], p[1]) for p in r["geom"]]; cum = [p[3] for p in r["geom"]]
     ivs = [{"a": a, "b": b, "cat": c} for a, b, c in r["ivs"]]
-    ok, stops = enrich(pts, cum, ivs)
-    if ok: r["stops"] = stops; r["segments"] = segments(ivs); r["osm_enriched"] = True; save(r)
-    return bool(ok)
+    ok, stops = (True, r["stops"]) if r.get("osm_enriched") else enrich(pts, cum, ivs)
+    if ok and not r.get("osm_enriched"): r["stops"] = stops; r["segments"] = segments(ivs); r["osm_enriched"] = True
+    if r.get("bike_network") is None:
+        try: r["bike_network"] = bike_network(pts)
+        except Exception: pass
+    save(r)
+    return bool(ok) and r.get("bike_network") is not None
 
 def gpx(r):
     t = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(r["created"]))

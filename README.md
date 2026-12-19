@@ -24,17 +24,21 @@ friends   ──(HTTPS 443 /activepath/<id>/, public)─────────
 - **The connector** (`/activepath/mcp`) uses single-user OAuth 2.1 with passkey consent. Enroll a passkey with `bin/admin enroll`, or reuse one from another service on the same host with `bin/admin import-passkeys`. Only the connector paths reach the app; everything else under `/activepath/` is a read-only file server.
 - **Map data**: BRouter `.rd5` tiles (5°×5°) live in `~/.local/share/activepath/segments`. Preloaded: Arizona/Tucson (W115_N30), LA (W120_N30), NYC (W75_N40), Milwaukee (W90_N40). Any other place in the world is **downloaded automatically** the first time a route needs it (30–200 MB, about 10–60 s).
 - **Geocoding**: US Census geocoder for street addresses, then Photon, then Nominatim. All are keyless and public. **Names and stops**: Overpass (OpenStreetMap). Three mirrors are queried at once; this is best effort and fills in after the route itself.
-- **Basemap**: OpenStreetMap standard tiles. Preview-image tiles are cached in `~/.cache/activepath/tiles`.
+- **Basemap**: CyclOSM bike map by default (OpenStreetMap standard as an alternative), toned toward the brand paper colour. Toggleable layers: official bike paths, route coloured by type, planned stops, tour highlights, water/restrooms/shops. Preview-image tiles are cached in `~/.cache/activepath/tiles-cyclosm`.
+- **Look**: the Active Path brand (Field Kit): Instrument Sans (SIL OFL, self-hosted), Olive/Sand/Paper/Meadow/Ochre palette, Sun red reserved for the sun mark and the active route. Fonts, sun mark and favicons live in `static/` and are copied to `<public>/assets/` on publish.
 
 ## Profiles (`brouter/profiles/`)
 | profile | file | what it does |
 |---|---|---|
 | `path` | `path.brf` | "Max bike path": BRouter's trekking profile with cost multipliers. Dedicated paths ×1, unpaved paths ×1.25, separated tracks ×2.5, quiet streets ×5, roads with a bike lane ×5.5, other roads ×8. It accepts long detours to stay on paths such as Tucson's Loop. |
+| `quiet` | `quiet.brf` | Like `path` with milder penalties (paths ×1, quiet streets ×1.5, collectors with a lane ×1.9, arterials ×4–6): mostly paths and quiet streets without long detours. Good for recovery rides and city tours. |
 | `road` | `road.brf` | BRouter `fastbike-lowtraffic`: paved, direct, low traffic |
 | `gravel` | `gravel.brf` | BRouter `gravel` (quaelnix) |
 | `mtb` | `mtb.brf` | BRouter `mtb` with `MTB_factor 0.6` (prefers trails) and a ×4 penalty on sidewalks/footways where bikes aren't explicitly allowed |
 
-To push a route onto a specific path or road, add a via waypoint on it.
+To push a route onto a specific path or road, add a via waypoint on it. To keep it out of an area (for example, to take a shortcut instead of riding all the way around a path's corner), pass `avoid: [{lat, lon, radius_m}]`. `no_repeat: true` makes later legs of a loop avoid roads already ridden.
+
+Waypoints can be plain vias or `kind: "stop"` (a planned stop with `name`, `category`, `note`) or `kind: "sight"` (a tour highlight). Stops and sights get their own map layers and lists, and planned stops are numbered on the preview image. Stats include total ascent and descent, turn count and miles on arterials.
 
 ## MCP tools
 `plan_route`, `compare_profiles`, `route_summary`, `elevation_profile`, `share_link`, `preview_image`, `export_gpx`, `geocode`, `list_routes`, `rename_route`, `delete_route`.

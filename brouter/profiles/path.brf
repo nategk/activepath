@@ -110,7 +110,7 @@ assign probablyGood = or ispaved and ( or isbike highway=footway ) not isunpaved
 #
 assign turncost = if is_ldcr then 0
                   else if junction=roundabout then 0
-                  else 90
+                  else 180
 
 
 #
@@ -417,11 +417,13 @@ assign rt_dedicated = or highway=cycleway
 assign rt_sep_track = or cycleway=track or cycleway:right=track cycleway:left=track
 assign rt_lane      = or cycleway=lane|shared_lane or cycleway:right=lane cycleway:left=lane
 assign rt_quiet     = highway=residential|living_street|service|track|unclassified|path|footway|pedestrian
+assign rt_collector = highway=tertiary|tertiary_link
 assign rt_mult = if rt_dedicated then ( if ispaved then 1.0 else 1.25 )
                  else if rt_sep_track then 2.5
                  else if rt_quiet then ( if rt_lane then 4.5 else 5.0 )
-                 else if rt_lane then 5.5
-                 else 8.0
+                 else if rt_collector then ( if rt_lane then 5.0 else 8.0 )
+                 else if rt_lane then 9.0
+                 else 12.0
 assign costfactor = multiply costfactor rt_mult
 
 ---context:node  # following code refers to node tags
