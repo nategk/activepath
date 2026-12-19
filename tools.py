@@ -9,7 +9,7 @@ log = logging.getLogger("activepath")
 _locks = {}
 
 ASSETS = ("foothills-red-disc.svg", "favicon.svg", "favicon-32.png", "apple-touch-icon.png", "brand.css", "check.svg",
-          "valley.jpg", "valley-610.jpg", "instrument-sans-latin.woff2", "instrument-sans-latin-ext.woff2")
+          "valley.jpg", "valley-610.jpg", "app.js", "instrument-sans-latin.woff2", "instrument-sans-latin-ext.woff2")
 
 def publish_assets():
     """Copy the shared brand assets (fonts, sun mark, favicons) to <public>/assets when they changed."""

@@ -22,9 +22,8 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
 <link rel="stylesheet" href="../assets/brand.css">
+<script src="../assets/app.js"></script>
 <style>
-.wrap{max-width:1040px;margin:0 auto;padding:calc(var(--edge) + env(safe-area-inset-top)) var(--edge) 48px}
-.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:32px}
 .sub{color:var(--mut)}
 #title{margin:8px 0 6px}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);margin:28px 0 24px;border-top:1px solid var(--rule)}
@@ -83,13 +82,14 @@ tr.click:focus-visible{outline:2px solid var(--olive);outline-offset:-2px;box-sh
 .grid2 section{min-width:0}
 footer{color:var(--mut);font:500 14px/20px var(--font);margin-top:44px;padding-top:16px;border-top:1px solid var(--rule)}
 @media (max-width:720px){.stats{grid-template-columns:repeat(2,1fr)}.stat:nth-child(n+3){padding-top:16px}.grid2{grid-template-columns:1fr}#map{height:56vh}
-  .mapkey{display:none}.top .lockup{--mark:38px}.top .btn{padding:0 14px}}
+  .mapkey{display:none}}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><a class="lockup" href="../" aria-label="All Active Path routes"><img src="../assets/foothills-red-disc.svg" alt="" width="44" height="44"><span>Active<br>Path</span></a>
-  <a class="btn" href="../start/">Plan your own ride</a></div>
+  <header class="appbar"><a class="back" href="../" aria-label="Back to all routes"><svg class="chev" viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lockup"><img src="../assets/foothills-red-disc.svg" alt="" width="36" height="36"><span>Active<br>Path</span></span></a>
+    <div class="acts"><a class="btn" href="../start/">New route</a></div></header>
+  <main class="view">
   <div class="overline muted" id="chip"></div>
   <h1 id="title"></h1>
   <div class="sub" id="sub"></div>
@@ -142,6 +142,7 @@ footer{color:var(--mut);font:500 14px/20px var(--font);margin-top:44px;padding-t
   <section id="climbcard" hidden><div class="sechead"><h2>Climbs</h2></div><table id="climbs"></table></section>
 
   <footer>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · Bike map style <a href="https://www.cyclosm.org" target="_blank" rel="noopener">CyclOSM</a> · Routing by BRouter. Times are estimates; check local conditions and closures before you ride.</footer>
+  </main>
 </div>
 <script id="data" type="application/json">{{DATA}}</script>
 <script>

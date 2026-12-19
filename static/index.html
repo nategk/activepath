@@ -11,9 +11,8 @@
 <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="stylesheet" href="assets/brand.css">
+<script src="assets/app.js"></script>
 <style>
-.wrap{max-width:960px;margin:0 auto;padding:calc(var(--edge) + env(safe-area-inset-top)) var(--edge) 48px}
-.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:32px}
 .head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 20px;margin-bottom:20px}
 .head p{margin:6px 0 0}
 .tabs{max-width:420px;margin-bottom:8px}
@@ -42,10 +41,11 @@ footer{color:var(--mut);font:500 14px/20px var(--font);margin-top:44px;padding-t
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><a class="lockup" href="./" aria-label="Active Path"><img src="assets/foothills-red-disc.svg" alt="" width="44" height="44"><span>Active<br>Path</span></a></div>
+  <header class="appbar"><a href="./" aria-label="Active Path routes"><span class="lockup"><img src="assets/foothills-red-disc.svg" alt="" width="36" height="36"><span>Active<br>Path</span></span></a>
+    <div class="acts"><button class="btn tertiary" id="manage">Manage</button><a class="btn primary" href="start/">Create new</a></div></header>
+  <main class="view">
   <div class="head">
     <div><h1>Routes</h1><p class="muted" id="count"></p></div>
-    <div class="btns"><button class="btn tertiary" id="manage">Manage</button><a class="btn primary" href="start/">Create new</a></div>
   </div>
   <div class="tabs" role="tablist" aria-label="Filter routes">
     <button role="tab" aria-selected="true" data-f="all">All</button>
@@ -67,6 +67,7 @@ footer{color:var(--mut);font:500 14px/20px var(--font);margin-top:44px;padding-t
     <div class="btns"><button class="btn" value="cancel">Cancel</button><button class="btn primary" value="ok" id="delete-ok">Delete route</button></div>
   </form></dialog>
   <footer>Every route here has a public map page. Routing by BRouter · map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors.</footer>
+  </main>
 </div>
 <script id="data" type="application/json">{{DATA}}</script>
 <script>

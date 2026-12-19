@@ -14,11 +14,11 @@
 <link rel="icon" href="../assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
 <link rel="stylesheet" href="../assets/brand.css">
+<script src="../assets/app.js"></script>
+
 <style>
-.wrap{max-width:780px;margin:0 auto;padding:calc(var(--edge) + env(safe-area-inset-top)) var(--edge) 48px}
-header{margin-bottom:28px}
 .hero{display:block;width:100%;height:auto;aspect-ratio:610/345;object-fit:cover;border-radius:var(--r-media);background:var(--paper);margin:0 0 28px}
-.intro{margin:10px 0 0}
+.intro{margin:10px 0 0;max-width:720px}
 section{margin-top:36px;padding-top:20px;border-top:1px solid var(--rule)}
 section > h2{display:flex;align-items:center;gap:12px;margin-bottom:14px}
 .num{display:inline-flex;flex:none;width:32px;height:32px;border-radius:50%;align-items:center;justify-content:center;font:600 16px/1 var(--font);border:1.5px solid var(--olive)}
@@ -37,7 +37,8 @@ footer{color:var(--mut);font:500 14px/20px var(--font);margin-top:44px;padding-t
 </head>
 <body>
 <div class="wrap">
-  <header><a class="lockup" href="../" aria-label="All Active Path routes"><img src="../assets/foothills-red-disc.svg" alt="" width="44" height="44"><span>Active<br>Path</span></a></header>
+  <header class="appbar"><a class="back" href="../" aria-label="Back to all routes"><svg class="chev" viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lockup"><img src="../assets/foothills-red-disc.svg" alt="" width="36" height="36"><span>Active<br>Path</span></span></a></header>
+  <main class="view">
   <img class="hero" src="../assets/valley.jpg" srcset="../assets/valley-610.jpg 610w, ../assets/valley.jpg 1220w" sizes="(max-width:780px) 100vw, 740px" alt="Illustrated foothills with a red route climbing through a green valley" width="1220" height="690">
   <h1>Plan your own route</h1>
   <p class="intro">Connect Active Path to Claude or ChatGPT, then ask for a ride. You get a map page with distance, climbing, stops and GPX export for Garmin, Strava or Ride with GPS. Setup takes about a minute. It's free and needs no account.</p>
@@ -110,6 +111,7 @@ footer{color:var(--mut);font:500 14px/20px var(--font);margin-top:44px;padding-t
   </section>
 
   <footer>Active Path · routing by BRouter · map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors.</footer>
+  </main>
 </div>
 <script>
 const $ = id => document.getElementById(id);

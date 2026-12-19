@@ -77,3 +77,33 @@ select.input{appearance:none;background-image:linear-gradient(45deg,transparent 
 [hidden]{display:none!important}
 /* circles stay circles (the squircle rule is for rectangles) */
 .pin,.pn,.num,.dot,.legend i,.mapkey i{corner-shape:round}
+
+/* ---------- One app shell: same container + app bar on every view ---------- */
+.wrap{max-width:1040px;margin:0 auto;padding:0 var(--edge) calc(48px + env(safe-area-inset-bottom))}
+.appbar{position:sticky;top:0;z-index:1000;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  margin:0 calc(-1 * var(--edge)) 24px;padding:calc(10px + env(safe-area-inset-top)) var(--edge) 10px;
+  background:var(--glass);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);
+  border-bottom:1px solid transparent;transition:border-color var(--dur) var(--ease);view-transition-name:appbar}
+.appbar.scrolled{border-bottom-color:var(--hair)}
+.appbar .lockup{--mark:36px;min-height:44px}
+.appbar .back{display:inline-flex;align-items:center;gap:6px;text-decoration:none;min-height:44px}
+.appbar .back .chev{width:12px;height:20px;flex:none}
+.appbar .acts{display:flex;gap:8px;align-items:center}
+.appbar .btn{min-height:40px;padding:0 16px}
+.view{view-transition-name:view}
+
+/* Push-view transitions between pages (View Transitions API; browsers without it just navigate) */
+@view-transition{navigation:auto}
+@keyframes ap-in-right{from{transform:translateX(100%)}}
+@keyframes ap-out-left{to{transform:translateX(-28%);opacity:.6}}
+@keyframes ap-in-left{from{transform:translateX(-28%);opacity:.6}}
+@keyframes ap-out-right{to{transform:translateX(100%)}}
+::view-transition-group(view){animation-duration:.34s;animation-timing-function:cubic-bezier(.2,.8,.2,1)}
+::view-transition-old(view){animation:.34s cubic-bezier(.2,.8,.2,1) both ap-out-left}
+::view-transition-new(view){animation:.34s cubic-bezier(.2,.8,.2,1) both ap-in-right;background:var(--paper);box-shadow:-12px 0 32px rgba(78,79,61,.12)}
+html:active-view-transition-type(back)::view-transition-old(view){animation-name:ap-out-right;z-index:2;background:var(--paper);box-shadow:-12px 0 32px rgba(78,79,61,.12)}
+html:active-view-transition-type(back)::view-transition-new(view){animation-name:ap-in-left;box-shadow:none}
+::view-transition-old(appbar),::view-transition-new(appbar){animation:none}
+::view-transition-image-pair(appbar){isolation:auto}
+@media(prefers-reduced-motion:reduce){::view-transition-old(view),::view-transition-new(view){animation:none}}
+.view{background:var(--paper)}
