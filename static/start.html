@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Plan your own ride · Active Path</title>
+<meta name="description" content="Plan bike routes in your own Claude or ChatGPT: bike paths, quiet streets, elevation, stops and a shareable map.">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#ECE5D0">
+<meta property="og:title" content="Plan your own ride with Active Path">
+<meta property="og:description" content="Connect Active Path to Claude or ChatGPT, then just ask for a ride.">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../assets/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<style>
+@font-face{font-family:'Instrument Sans';font-style:normal;font-display:swap;font-weight:400 700;font-stretch:75% 100%;src:url(../assets/instrument-sans-latin-ext.woff2) format('woff2-variations');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'Instrument Sans';font-style:normal;font-display:swap;font-weight:400 700;font-stretch:75% 100%;src:url(../assets/instrument-sans-latin.woff2) format('woff2-variations');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+:root{--sun:#FF3F3F;--olive:#4E4F3D;--sand:#D7CBB2;--paper:#ECE5D0;--meadow:#999A67;--ochre:#C19862;
+--mut:rgba(78,79,61,.62);--rule:rgba(78,79,61,.35);--hair:rgba(78,79,61,.16);--chip:rgba(78,79,61,.08);
+--font:"Instrument Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--edge:20px;
+--radius-s:10px;--radius-m:14px;--radius-l:24px;--radius-pill:999px;--ease:cubic-bezier(.2,.8,.2,1);--dur:200ms}
+*{box-sizing:border-box}html,body{margin:0}
+@supports (corner-shape:squircle){*{corner-shape:squircle}}
+@media(prefers-reduced-motion:reduce){:root{--dur:1ms}}
+body{background:var(--paper);color:var(--olive);font:17px/1.5 var(--font);letter-spacing:-.01em;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+.wrap{max-width:760px;margin:0 auto;padding:calc(var(--edge) + env(safe-area-inset-top)) var(--edge) 48px}
+.brand{display:inline-flex;align-items:center;gap:10px;text-decoration:none;margin-bottom:28px}
+.brand .name{font-size:19px;line-height:16px;letter-spacing:-.04em}.brand img{width:34px;height:34px;display:block}
+.eyebrow{font-size:12px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+h1{font-weight:400;font-size:clamp(36px,7vw,56px);line-height:1.05;letter-spacing:-.04em;margin:6px 0 12px}
+h2{font-weight:400;font-size:clamp(24px,4vw,30px);line-height:1.2;letter-spacing:-.04em;margin:0 0 10px}
+.sub{color:var(--mut)}
+section{margin-top:32px;padding-top:18px;border-top:1px solid var(--rule)}
+.num{display:inline-flex;width:26px;height:26px;border-radius:50%;align-items:center;justify-content:center;font-size:14px;font-weight:500;box-shadow:inset 0 0 0 1.5px var(--olive);margin-right:10px;vertical-align:2px}
+.btn{appearance:none;border:0;font:inherit;font-size:16px;font-weight:500;padding:.7rem 1.15rem;border-radius:var(--radius-pill);background:var(--chip);color:var(--olive);text-decoration:none;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:background var(--dur) var(--ease),transform var(--dur) var(--ease)}
+.btn:hover{background:rgba(78,79,61,.14)}.btn:active{transform:scale(.97)}
+.btn.primary{background:var(--olive);color:var(--paper)}.btn.primary:hover{background:#3f4031}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.url{display:flex;gap:8px;align-items:center;margin-top:12px;padding:6px 6px 6px 16px;border-radius:var(--radius-pill);background:rgba(215,203,178,.6)}
+.url code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:15px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace}
+.tabs{display:inline-flex;padding:4px;border-radius:var(--radius-pill);background:var(--chip);margin:4px 0 16px}
+.tabs button{appearance:none;border:0;background:transparent;font:inherit;font-size:16px;font-weight:500;color:var(--olive);padding:.5rem 1.1rem;border-radius:var(--radius-pill);cursor:pointer;transition:background var(--dur) var(--ease)}
+.tabs button[aria-selected=true]{background:var(--paper);box-shadow:0 1px 6px rgba(78,79,61,.18)}
+ol.steps{list-style:none;padding:0;margin:0}ol.steps li{margin:0 0 16px}
+.note{font-size:14px;color:var(--mut);margin-top:6px}
+.card{background:rgba(215,203,178,.45);border-radius:var(--radius-l);padding:18px 20px}
+label{display:block;font-size:14px;color:var(--mut);margin:12px 0 4px}
+input,select,textarea{width:100%;font:inherit;font-size:16px;color:var(--olive);background:var(--paper);border:1px solid var(--hair);border-radius:var(--radius-m);padding:.65rem .8rem;outline:none;transition:border-color var(--dur) var(--ease)}
+input:focus,select:focus,textarea:focus{border-color:var(--olive)}
+textarea{min-height:96px;resize:vertical}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.done{color:var(--meadow);font-size:14px;margin-left:4px;opacity:0;transition:opacity var(--dur) var(--ease)}.done.on{opacity:1}
+footer{color:var(--mut);font-size:13px;margin-top:40px;padding-top:16px;border-top:1px solid var(--rule)}
+[hidden]{display:none!important}
+@media(max-width:560px){.row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="brand" href="./" aria-label="Active Path"><span class="name">Active<br>Path</span><img src="../assets/foothills-red-disc.svg" alt="" width="34" height="34"></a>
+  <div class="eyebrow">Plan your own ride</div>
+  <h1>Ask your AI for a bike ride.</h1>
+  <p class="sub">Active Path plans routes on bike paths and quiet streets, with climbing, stops and a map page you can share or send to Garmin and Strava. Hook it up to Claude or ChatGPT once (about a minute), then just ask. It's free and there's no account here.</p>
+
+  <section>
+    <h2><span class="num">1</span>Copy the Active Path link</h2>
+    <div class="url"><code id="mcp"></code><button class="btn primary" id="copyurl">Copy</button></div>
+    <span class="done" id="copied">Copied</span>
+  </section>
+
+  <section>
+    <h2><span class="num">2</span>Add it to your AI</h2>
+    <div class="tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-tab="claude">Claude</button>
+      <button role="tab" aria-selected="false" data-tab="chatgpt">ChatGPT</button>
+    </div>
+    <div data-panel="claude">
+      <ol class="steps">
+        <li>Open <b>Customize → Connectors</b> in Claude.<div class="btns"><a class="btn" href="https://claude.ai/customize/connectors" target="_blank" rel="noopener">Open Claude connectors ↗</a></div></li>
+        <li>Choose <b>Add custom connector</b>. Name it <b>Active Path</b>, paste the link, and choose <b>Add</b>. No sign-in is needed.</li>
+        <li>That's it. It works in the Claude app on your phone too once it's added.</li>
+      </ol>
+      <p class="note">Every Claude plan can add custom connectors. The free plan allows one.</p>
+    </div>
+    <div data-panel="chatgpt" hidden>
+      <ol class="steps">
+        <li>In ChatGPT on the web, open <b>Settings → Apps &amp; Connectors → Advanced</b> and turn on <b>Developer mode</b>.<div class="btns"><a class="btn" href="https://chatgpt.com/#settings/Connectors" target="_blank" rel="noopener">Open ChatGPT settings ↗</a></div></li>
+        <li>Choose <b>Create</b> (or <b>Add app</b>). Name it <b>Active Path</b>, paste the link as the server URL, set authentication to <b>No authentication</b>, tick that you trust it, and create it.</li>
+        <li>In a new chat, pick <b>Active Path</b> from the <b>+</b> menu, then ask for your ride.</li>
+      </ol>
+      <p class="note">ChatGPT's custom connectors live under Developer mode and depend on your plan; menu names can shift a little. <a href="https://help.openai.com/en/articles/12584461-developer-mode-and-full-mcp-connectors-in-chatgpt" target="_blank" rel="noopener">OpenAI's help page</a> has the latest.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">3</span>Ask for a ride</h2>
+    <p class="sub" style="margin-top:0">Fill in what you know, or skip this and ask in your own words.</p>
+    <div class="card">
+      <div class="row">
+        <div><label for="from">Start</label><input id="from" placeholder="Address, park or café"></div>
+        <div><label for="to">Finish</label><input id="to" placeholder="Leave empty for a loop"></div>
+      </div>
+      <div class="row">
+        <div><label for="kind">Ride</label>
+          <select id="kind">
+            <option value="a relaxed ride on bike paths and quiet streets, avoiding busy roads">Relaxed, quiet streets</option>
+            <option value="a ride that stays on dedicated bike paths as much as possible">Max bike paths</option>
+            <option value="a road-bike ride on paved, low-traffic roads">Road bike</option>
+            <option value="a gravel ride that favors unpaved roads">Gravel</option>
+            <option value="a mountain-bike ride that favors trails">Mountain bike</option>
+          </select></div>
+        <div><label for="len">Length</label><input id="len" placeholder="e.g. 20 miles or 1.5 hours"></div>
+      </div>
+      <label for="extra">Stops or wishes</label>
+      <input id="extra" placeholder="Coffee halfway, tacos at the end, a scenic view…">
+      <label for="prompt">Your message</label>
+      <textarea id="prompt"></textarea>
+      <div class="btns">
+        <a class="btn primary" id="goclaude" target="_blank" rel="noopener">Ask Claude ↗</a>
+        <a class="btn primary" id="gochatgpt" target="_blank" rel="noopener">Ask ChatGPT ↗</a>
+        <button class="btn" id="copyprompt">Copy message</button><span class="done" id="pcopied">Copied</span>
+      </div>
+      <p class="note">On a phone, copy the message and paste it into the app if the link opens the browser instead.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Good to know</h2>
+    <p class="sub" style="margin-top:0">Works in Arizona, southern California, the New York area and the Milwaukee/Chicago area for now. Each route gets a public, unlisted map page that anyone with the link can open, and it's kept on this planner, so leave anything private out of route names and notes.</p>
+  </section>
+
+  <footer>Active Path · routing by BRouter · map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors.</footer>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const URLX = new URL('../open/mcp', location.href).href;
+$('mcp').textContent = URLX;
+async function copy(text, flag) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+  $(flag).classList.add('on'); setTimeout(() => $(flag).classList.remove('on'), 1600);
+}
+$('copyurl').onclick = () => copy(URLX, 'copied');
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-selected', x === b));
+  document.querySelectorAll('[data-panel]').forEach(p => p.hidden = p.dataset.panel !== b.dataset.tab);
+});
+if (/chatgpt|openai/i.test(document.referrer)) document.querySelector('[data-tab=chatgpt]').click();
+let edited = false;
+function build() {
+  const from = $('from').value.trim(), to = $('to').value.trim(), len = $('len').value.trim(), extra = $('extra').value.trim();
+  let s = `Use Active Path to plan ${$('kind').value}`;
+  s += from ? (to ? ` from ${from} to ${to}` : ` as a loop from ${from}`) : (to ? ` to ${to}` : '');
+  if (len) s += `, about ${len}`;
+  s += '.';
+  if (extra) s += ` Stops/wishes: ${extra}.`;
+  s += ' Send me the share link with a short summary (distance, climbing, how much is on bike paths).';
+  return s;
+}
+function sync() {
+  if (!edited) $('prompt').value = build();
+  const q = encodeURIComponent($('prompt').value);
+  $('goclaude').href = 'https://claude.ai/new?q=' + q;
+  $('gochatgpt').href = 'https://chatgpt.com/?q=' + q;
+}
+['from', 'to', 'kind', 'len', 'extra'].forEach(id => $(id).addEventListener('input', sync));
+$('prompt').addEventListener('input', () => { edited = true; sync(); });
+$('copyprompt').onclick = () => copy($('prompt').value, 'pcopied');
+sync();
+</script>
+</body>
+</html>

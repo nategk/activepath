@@ -37,7 +37,8 @@ body{background:var(--paper);color:var(--fg);font:16px/1.45 var(--font);letter-s
 a{color:inherit}
 .wrap{max-width:1040px;margin:0 auto;padding:calc(var(--edge) + env(safe-area-inset-top)) var(--edge) 40px}
 /* lockup: stacked name, sun to the right */
-.brand{display:inline-flex;align-items:center;gap:10px;text-decoration:none;margin-bottom:28px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:28px}
+.brand{display:inline-flex;align-items:center;gap:10px;text-decoration:none}
 .brand .name{font-size:19px;line-height:16px;letter-spacing:-.04em}
 .brand img{width:34px;height:34px;display:block}
 .eyebrow{font-size:12px;line-height:16px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
@@ -105,7 +106,8 @@ footer{color:var(--mut);font-size:13px;margin-top:40px;padding-top:16px;border-t
 </head>
 <body>
 <div class="wrap">
-  <a class="brand" href="#" aria-label="Active Path"><span class="name">Active<br>Path</span><img src="../assets/foothills-red-disc.svg" alt="" width="34" height="34"></a>
+  <div class="top"><a class="brand" href="../start/" aria-label="Active Path"><span class="name">Active<br>Path</span><img src="../assets/foothills-red-disc.svg" alt="" width="34" height="34"></a>
+  <a class="btn" href="../start/">Plan your own ride</a></div>
   <div class="eyebrow" id="chip"></div>
   <h1 id="title"></h1>
   <div class="sub" id="sub"></div>
@@ -137,6 +139,7 @@ footer{color:var(--mut);font-size:13px;margin-top:40px;padding-top:16px;border-t
       <button class="btn" data-help="rwgps">Ride with GPS</button>
       <a class="btn" id="png" target="_blank" rel="noopener">Preview image</a>
     </div>
+    <p class="sub" style="margin:16px 0 0">Want a ride of your own? <a href="../start/">Plan one with Claude or ChatGPT</a>. It takes about a minute to set up.</p>
     <div class="help" id="help-garmin">Garmin has no direct upload from other sites, so it goes through the GPX file.
       <ol><li>Tap <b>Download GPX</b>.</li>
       <li>On a computer, open <a href="https://connect.garmin.com/app/courses" target="_blank" rel="noopener">Garmin Connect → Courses</a>, choose <b>Import</b> and pick the file.</li>

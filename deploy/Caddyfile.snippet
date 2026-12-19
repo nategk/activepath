@@ -1,5 +1,5 @@
 	# Goes inside the :8080 site block of /etc/caddy/Caddyfile, above any catch-all handle.
-	@activepath_app path /activepath/mcp /activepath/authorize /activepath/token /activepath/register /activepath/revoke /activepath/enroll /activepath/webauthn/* /activepath/healthz /.well-known/oauth-protected-resource/activepath* /.well-known/oauth-authorization-server/activepath* /.well-known/openid-configuration/activepath*
+	@activepath_app path /activepath/mcp /activepath/open/mcp /activepath/authorize /activepath/token /activepath/register /activepath/revoke /activepath/enroll /activepath/webauthn/* /activepath/healthz /.well-known/oauth-protected-resource/activepath* /.well-known/oauth-authorization-server/activepath* /.well-known/openid-configuration/activepath*
 	handle @activepath_app {
 		reverse_proxy 127.0.0.1:8796
 	}

@@ -283,6 +283,56 @@ async def mcp(request: Request):
     r = await handle(body, scopes, row["client_id"])
     return JSONResponse(r) if r is not None else Response(status_code=202)
 
+# ---------------- Public connector: no login, narrow tools (see open_tools.py) ----------------
+import open_tools
+def _client_name(request):
+    ua = (request.headers.get("user-agent") or "").lower()
+    return "claude" if ("claude" in ua or "anthropic" in ua) else "chatgpt" if ("openai" in ua or "chatgpt" in ua) else (ua[:40] or "unknown")
+
+async def handle_public(msg, client):
+    if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0": return rpc_err(None, -32600, "Invalid request")
+    method, i, params = msg.get("method"), msg.get("id"), msg.get("params") or {}
+    if "id" not in msg: return None
+    if method == "initialize":
+        pv = params.get("protocolVersion"); pv = pv if pv in PROTOCOLS else PROTOCOLS[0]
+        return {"jsonrpc": "2.0", "id": i, "result": {"protocolVersion": pv, "capabilities": {"tools": {"listChanged": False}},
+                "serverInfo": {"name": "active-path", "title": "Active Path", "version": "1.0.0"}, "instructions": open_tools.INSTRUCTIONS}}
+    if method == "ping": return {"jsonrpc": "2.0", "id": i, "result": {}}
+    if method == "tools/list":
+        return {"jsonrpc": "2.0", "id": i, "result": {"tools": [{"name": n, "title": a["title"], "description": d, "inputSchema": s, "annotations": a}
+                for n, (a, d, s, fn, lim) in open_tools.PUBLIC.items()]}}
+    if method == "tools/call":
+        name = params.get("name"); t = open_tools.PUBLIC.get(name)
+        if not t: return rpc_err(i, -32602, f"Unknown tool {name}")
+        args = dict(params.get("arguments") or {}); props, req = t[2]["properties"], t[2]["required"]
+        bad = [k for k in args if k not in props] + [k for k in req if k not in args]
+        if bad: return txt(i, f"Invalid arguments: {sorted(set(bad))} (unknown or missing).", True)
+        try:
+            out = await asyncio.wait_for(asyncio.to_thread(open_tools.call, name, args, client), 170)
+            if t[4]: audit("public:" + name, client, json.dumps(args, ensure_ascii=False)[:480])
+            if isinstance(out, tuple):
+                info, extra = out
+                return {"jsonrpc": "2.0", "id": i, "result": {"isError": False, "content": [{"type": "text", "text": json.dumps(info, ensure_ascii=False)}] + extra}}
+            return txt(i, json.dumps(out, ensure_ascii=False))
+        except ToolError as e: return txt(i, str(e), True)
+        except asyncio.TimeoutError: return txt(i, "Timed out. Try again in a minute.", True)
+        except Exception as e:
+            log.exception("public tool %s failed", name); return txt(i, f"Internal error ({type(e).__name__}).", True)
+    return rpc_err(i, -32601, "Method not found")
+
+@app.api_route("/open/mcp", methods=["GET", "POST", "DELETE"])
+async def open_mcp(request: Request):
+    if request.method != "POST": return Response(status_code=405, headers={"Allow": "POST"})
+    if int(request.headers.get("content-length") or 0) > 64_000: return JSONResponse(rpc_err(None, -32600, "Request too large"), status_code=413)
+    try: body = await request.json()
+    except Exception: return JSONResponse(rpc_err(None, -32700, "Parse error"), status_code=400)
+    client = _client_name(request)
+    if isinstance(body, list):
+        outs = [r for r in [await handle_public(x, client) for x in body[:10]] if r is not None]
+        return JSONResponse(outs) if outs else Response(status_code=202)
+    r = await handle_public(body, client)
+    return JSONResponse(r) if r is not None else Response(status_code=202)
+
 @app.get("/healthz")
 def healthz(): return {"ok": True}
 

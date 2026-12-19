@@ -21,6 +21,12 @@ def publish_assets():
         tmp = os.path.join(d, "." + fn + ".tmp")
         with open(tmp, "wb") as f: f.write(data)
         os.chmod(tmp, 0o644); os.replace(tmp, dst)
+    # "Plan your own ride" landing page for the public connector
+    sd = os.path.join(PUBLIC, "start"); os.makedirs(sd, exist_ok=True); os.chmod(sd, 0o755)
+    data = open(os.path.join(src, "start.html"), "rb").read(); dst = os.path.join(sd, "index.html")
+    if not (os.path.exists(dst) and open(dst, "rb").read() == data):
+        with open(dst + ".tmp", "wb") as f: f.write(data)
+        os.chmod(dst + ".tmp", 0o644); os.replace(dst + ".tmp", dst)
 
 def publish(r):
     """Write index.html, <slug>.gpx, preview.png for one route (atomic per file)."""
@@ -68,9 +74,10 @@ def plan_route(a):
     if a.get("route_id"): keep = engine.load(a["route_id"])  # update in place: same share link
     r = engine.build(a["waypoints"], a.get("profile", "path"), a.get("name") or (keep or {}).get("name"), a.get("region"), bool(a.get("round_trip")),
                      a.get("avg_speed_mph"), osm=False, no_repeat=bool(a.get("no_repeat")), avoid=a.get("avoid"))
+    if a.get("_source"): r["source"], r["client"] = a["_source"], a.get("_client")
     if keep:
-        new_id = r["id"]; r["id"] = keep["id"]; r["created"] = keep["created"]; engine.save(r); engine.delete(new_id); unpublish(new_id)
-    publish(r)
+        new_id = r["id"]; r["id"] = keep["id"]; r["created"] = keep["created"]; engine.delete(new_id); unpublish(new_id)
+    engine.save(r); publish(r)
     t = threading.Thread(target=_enrich_bg, args=(r["id"],), daemon=True); t.start(); t.join(float(a.get("_wait", 40)))
     r = engine.load(r["id"])
     return _summary(r)
@@ -80,7 +87,8 @@ def compare_profiles(a):
     for p in a.get("profiles") or ("path", "gravel", "road"):
         try:
             r = engine.build(a["waypoints"], p, a.get("name"), a.get("region"), bool(a.get("round_trip")), None, osm=False)
-            publish(r); threading.Thread(target=_enrich_bg, args=(r["id"],), daemon=True).start()
+            if a.get("_source"): r["source"], r["client"] = a["_source"], a.get("_client")
+            engine.save(r); publish(r); threading.Thread(target=_enrich_bg, args=(r["id"],), daemon=True).start()
             s = _summary(r, detail=False)
             out.append({k: s[k] for k in ("route_id", "profile", "distance", "climbing", "est_moving_time", "dedicated_path_pct", "road_pct", "gravel_pct", "trail_pct", "share_url")})
         except ToolError as e: out.append({"profile": p, "error": str(e)})
@@ -127,7 +135,7 @@ def geocode(a):
     near = engine.region_center(a.get("region")) if a.get("region") else None
     return {"candidates": engine.geocode(a["query"], near)[:5]}
 
-def list_routes(a): return {"routes": engine.list_routes(int(a.get("limit", 20))), "regions_loaded": engine.regions_loaded()}
+def list_routes(a): return {"routes": engine.list_routes(int(a.get("limit", 20)), a.get("source")), "regions_loaded": engine.regions_loaded()}
 
 def rename_route(a):
     r = engine.load(a["route_id"]); r["name"] = str(a["name"])[:120]; engine.save(r); publish(r); return {"ok": True, **links(r)}
@@ -180,8 +188,9 @@ TOOLS = {  # name: (annotations, description, schema, fn)
         "Look up an address or place; returns candidates with coordinates. Useful to check a waypoint before planning.",
         {"type": "object", "properties": {"query": {"type": "string"}, "region": REG}, "required": ["query"]}, geocode),
     "list_routes": (dict(RO, title="List routes"),
-        "Recently planned routes and which map regions are loaded.",
-        {"type": "object", "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 100}}, "required": []}, list_routes),
+        "Recently planned routes (yours and ones visitors made through the public connector; see source) and which map regions are loaded.",
+        {"type": "object", "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 100},
+         "source": {"type": "string", "enum": ["owner", "public"], "description": "Only your routes (owner) or only visitors' routes (public)"}}, "required": []}, list_routes),
     "rename_route": (dict(W, title="Rename route"), "Rename a route (updates its share page).",
         {"type": "object", "properties": {"route_id": RID, "name": {"type": "string"}}, "required": ["route_id", "name"]}, rename_route),
     "delete_route": (dict(W, destructiveHint=True, title="Delete route"), "Delete a route and take down its share link.",

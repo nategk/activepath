@@ -27,6 +27,12 @@ friends   ──(HTTPS 443 /activepath/<id>/, public)─────────
 - **Basemap**: CyclOSM bike map by default (OpenStreetMap standard as an alternative), toned toward the brand paper colour. Toggleable layers: official bike paths, route coloured by type, planned stops, tour highlights, water/restrooms/shops. Preview-image tiles are cached in `~/.cache/activepath/tiles-cyclosm`.
 - **Look**: the Active Path brand (Field Kit): Instrument Sans (SIL OFL, self-hosted), Olive/Sand/Paper/Meadow/Ochre palette, Sun red reserved for the sun mark and the active route. Fonts, sun mark and favicons live in `static/` and are copied to `<public>/assets/` on publish.
 
+## Public connector (anyone can plan)
+Share pages have a **Plan your own ride** button that leads to `/activepath/start/`. That page walks a visitor through adding Active Path to their own Claude or ChatGPT, with a copy button for the link and a form that writes their first message. The connector it hands out is `/activepath/open/mcp`. It needs no login, is separate from the owner's `/activepath/mcp`, and is deliberately narrow:
+- **Tools**: `plan_route` (new routes only), `compare_profiles`, `route_summary`, `elevation_profile`, `preview_image`, `export_gpx`, `geocode`. Visitors can't list, rename, delete or update routes.
+- **Limits**: only regions already on disk (no new map downloads), up to 15 waypoints and 250 km, one visitor route built at a time, and 40 plans an hour / 200 a day in total (`open_tools.py`).
+- **Collected**: visitor routes are saved with the owner's, tagged `source: "public"` plus the client (claude / chatgpt). `list_routes source=public` shows them, and `bin/admin audit` shows the `public:*` calls.
+
 ## Profiles (`brouter/profiles/`)
 | profile | file | what it does |
 |---|---|---|

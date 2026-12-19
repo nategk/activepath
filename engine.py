@@ -114,12 +114,16 @@ def fetch_tile(tile):
             raise ToolError(f"Could not download map tile {tile} ({type(e).__name__}).")
         finally:
             if os.path.exists(tmp): os.remove(tmp)
+CTX = threading.local()  # per-request flags (e.g. no_download for the public connector)
+
 def ensure_tiles(points):
     """Fetch every tile touched by the waypoints' bounding box (BRouter needs tiles in between, too). Max 12 new tiles per call."""
     la = [p[0] for p in points]; lo = [p[1] for p in points]
     need = sorted({tile_for(a + 0.0, b + 0.0) for a in range(int(math.floor(min(la) - .05)), int(math.floor(max(la) + .05)) + 1)
                    for b in range(int(math.floor(min(lo) - .05)), int(math.floor(max(lo) + .05)) + 1)})
     need = [t for t in need if not os.path.exists(os.path.join(SEGMENTS, t + ".rd5"))]
+    if need and getattr(CTX, "no_download", False):
+        raise ToolError("That area isn't loaded on this planner yet. It covers Arizona, southern California, the New York area and the Milwaukee/Chicago area.")
     if len(need) > 12: raise ToolError(f"Route spans {len(need)} unloaded map tiles; plan shorter legs or add tiles with bin/add-region.")
     got = [t for t in need if fetch_tile(t)]
     return got
@@ -568,14 +572,17 @@ def gpx(r):
     o.append('</trkseg></trk></gpx>')
     return "\n".join(o)
 
-def list_routes(limit=20):
+def list_routes(limit=20, source=None):
     rows = []
     for rid in os.listdir(RDIR):
         p = os.path.join(RDIR, rid, "route.json")
         if os.path.exists(p): rows.append((os.path.getmtime(p), rid))
     out = []
-    for _, rid in sorted(rows, reverse=True)[:limit]:
-        r = load(rid); out.append({"route_id": rid, "name": r["name"], "profile": r["profile"], "distance_mi": r["stats"]["distance_mi"],
+    for _, rid in sorted(rows, reverse=True):
+        if len(out) >= limit: break
+        r = load(rid)
+        if source and r.get("source", "owner") != source: continue
+        out.append({"route_id": rid, "name": r["name"], "source": r.get("source", "owner"), "client": r.get("client"), "profile": r["profile"], "distance_mi": r["stats"]["distance_mi"],
                                    "gain_ft": r["stats"]["gain_ft"], "path_pct": r["share_pct"]["bike_path"],
                                    "created": time.strftime("%Y-%m-%d", time.localtime(r["created"]))})
     return out
