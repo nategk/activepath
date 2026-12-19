@@ -18,7 +18,17 @@
 .head p{margin:6px 0 0}
 .tabs{max-width:420px;margin-bottom:8px}
 ul{list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
-li{border-bottom:1px solid var(--hair)}
+li{border-bottom:1px solid var(--hair);display:flex;align-items:center;gap:8px}
+li > a{flex:1;min-width:0}
+.ctl{display:none;gap:4px;padding-right:4px;flex:none}
+.owner .ctl{display:flex}
+.head .btns{gap:8px}
+dialog{border:1.5px solid var(--olive);border-radius:var(--r-card);background:var(--paper);color:var(--olive);padding:20px;width:min(440px,calc(100vw - 32px))}
+dialog::backdrop{background:rgba(78,79,61,.35)}
+dialog h2{margin:0 0 8px}
+dialog p{margin:0 0 16px}
+dialog .btns{justify-content:flex-end;margin-top:18px}
+.msg{font:500 15px/22px var(--font);min-height:22px;margin-top:8px}
 li a{display:grid;grid-template-columns:1fr auto;gap:4px 20px;align-items:baseline;padding:16px 4px;text-decoration:none;min-height:44px;transition:background var(--dur) var(--ease)}
 li a:hover{background:var(--tint-soft)}
 li a:focus-visible{outline-offset:-2px;box-shadow:none}
@@ -35,14 +45,27 @@ footer{color:var(--mut);font:500 14px/20px var(--font);margin-top:44px;padding-t
   <div class="top"><a class="lockup" href="./" aria-label="Active Path"><img src="assets/foothills-red-disc.svg" alt="" width="44" height="44"><span>Active<br>Path</span></a></div>
   <div class="head">
     <div><h1>Routes</h1><p class="muted" id="count"></p></div>
-    <a class="btn primary" href="start/">Create new</a>
+    <div class="btns"><button class="btn tertiary" id="manage">Manage</button><a class="btn primary" href="start/">Create new</a></div>
   </div>
   <div class="tabs" role="tablist" aria-label="Filter routes">
     <button role="tab" aria-selected="true" data-f="all">All</button>
     <button role="tab" aria-selected="false" data-f="road" tabindex="-1">Road &amp; paths</button>
     <button role="tab" aria-selected="false" data-f="dirt" tabindex="-1">Gravel &amp; MTB</button>
   </div>
+  <div class="msg" id="status" role="status" aria-live="polite"></div>
   <ul id="list"></ul>
+  <dialog id="dlg-rename"><form method="dialog" id="f-rename">
+    <h2>Rename route</h2>
+    <div class="field"><label for="newname">Route name</label><input class="input" id="newname" maxlength="120" required autocomplete="off"></div>
+    <div class="error" id="rename-err"></div>
+    <div class="btns"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok" id="rename-ok">Save name</button></div>
+  </form></dialog>
+  <dialog id="dlg-delete"><form method="dialog">
+    <h2>Delete route?</h2>
+    <p id="del-text"></p>
+    <div class="error" id="delete-err"></div>
+    <div class="btns"><button class="btn" value="cancel">Cancel</button><button class="btn primary" value="ok" id="delete-ok">Delete route</button></div>
+  </form></dialog>
   <footer>Every route here has a public map page. Routing by BRouter · map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors.</footer>
 </div>
 <script id="data" type="application/json">{{DATA}}</script>
@@ -58,13 +81,60 @@ function draw() {
   $('list').innerHTML = rows.length ? rows.map(r => `<li><a href="${encodeURIComponent(r.id)}/">
       <span class="name">${esc(r.name)}</span>
       <span class="stats">${r.mi.toFixed(1)} mi · ${r.ft.toLocaleString()} ft</span>
-      <span class="meta">${esc(r.label)} · by ${esc(r.author)} · ${fmtDate(r.created)}</span></a></li>`).join('')
+      <span class="meta">${esc(r.label)} · by ${esc(r.author)} · ${fmtDate(r.created)}</span></a>
+      <span class="ctl"><button class="btn tertiary" data-act="rename" data-id="${esc(r.id)}" aria-label="Rename ${esc(r.name)}">Rename</button><button class="btn tertiary" data-act="delete" data-id="${esc(r.id)}" aria-label="Delete ${esc(r.name)}">Delete</button></span></li>`).join('')
     : '<li class="empty">No routes here yet.</li>';
 }
 const tabs = [...document.querySelectorAll('[role=tab]')];
 function pick(t) { f = t.dataset.f; tabs.forEach(x => { const on = x === t; x.setAttribute('aria-selected', on); x.tabIndex = on ? 0 : -1; }); draw(); }
 tabs.forEach((t, i) => { t.onclick = () => pick(t); t.onkeydown = e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { const n = tabs[(i + d + tabs.length) % tabs.length]; n.focus(); pick(n); } }; });
 draw();
+
+// ---- owner controls: sign in with the owner's passkey, then rename / delete ----
+const u2b = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
+const b2u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function api(path, body) {
+  const r = await fetch('admin/' + path, {method: 'POST', credentials: 'same-origin', headers: {'content-type': 'application/json', 'x-requested-with': 'activepath'}, body: JSON.stringify(body || {})});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error_description || 'Something went wrong. Try again.');
+  return j;
+}
+const say = t => { $('status').textContent = t; };
+function ownerMode(on) { document.body.classList.toggle('owner', on); $('manage').textContent = on ? 'Done' : 'Manage'; $('manage').setAttribute('aria-pressed', on); }
+async function signIn() {
+  const {txn, options: o} = await api('login/options');
+  o.challenge = u2b(o.challenge); (o.allowCredentials || []).forEach(a => a.id = u2b(a.id));
+  const cr = await navigator.credentials.get({publicKey: o});
+  await api('login/verify', {txn, credential: {id: cr.id, rawId: b2u(cr.rawId), type: cr.type, clientExtensionResults: {},
+    response: {authenticatorData: b2u(cr.response.authenticatorData), clientDataJSON: b2u(cr.response.clientDataJSON), signature: b2u(cr.response.signature), userHandle: cr.response.userHandle ? b2u(cr.response.userHandle) : null}}});
+}
+$('manage').onclick = async () => {
+  if (document.body.classList.contains('owner')) { ownerMode(false); say(''); return; }
+  try {
+    const s = await (await fetch('admin/session', {credentials: 'same-origin'})).json().catch(() => ({}));
+    if (!s.owner) { say('Confirm with your passkey…'); await signIn(); }
+    ownerMode(true); say('Signed in. Rename or delete routes below.');
+  } catch (e) { say(e.name === 'NotAllowedError' ? 'Sign-in was cancelled.' : 'Only the owner can manage routes. ' + e.message); }
+};
+let cur = null;
+$('list').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  cur = R.find(r => r.id === b.dataset.id); if (!cur) return;
+  if (b.dataset.act === 'rename') { $('newname').value = cur.name; $('rename-err').textContent = ''; $('dlg-rename').showModal(); $('newname').select(); }
+  else { $('del-text').textContent = `"${cur.name}" and its map page, GPX and preview image will be removed. Anyone with the link will see a not-found page.`; $('delete-err').textContent = ''; $('dlg-delete').showModal(); }
+});
+$('rename-ok').onclick = async e => {
+  e.preventDefault(); const name = $('newname').value.trim();
+  if (!name) { $('newname').setAttribute('aria-invalid', 'true'); $('rename-err').textContent = 'Error: Enter a name for the route.'; return; }
+  $('newname').removeAttribute('aria-invalid');
+  try { const j = await api(`routes/${encodeURIComponent(cur.id)}/rename`, {name}); cur.name = j.name; draw(); $('dlg-rename').close(); say(`Renamed to "${j.name}".`); }
+  catch (err) { $('rename-err').textContent = 'Error: ' + err.message; }
+};
+$('delete-ok').onclick = async e => {
+  e.preventDefault();
+  try { await api(`routes/${encodeURIComponent(cur.id)}/delete`); R.splice(R.indexOf(cur), 1); draw(); $('dlg-delete').close(); say(`Deleted "${cur.name}".`); }
+  catch (err) { $('delete-err').textContent = 'Error: ' + err.message; }
+};
 </script>
 </body>
 </html>

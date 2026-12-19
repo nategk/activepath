@@ -54,6 +54,7 @@ def publish_index():
 
 def publish(r):
     """Write index.html, <slug>.gpx, preview.png for one route (atomic per file)."""
+    if not os.path.exists(engine._path(r["id"])): return  # deleted meanwhile (e.g. background enrichment finishing late)
     publish_assets()
     d = os.path.join(PUBLIC, r["id"]); os.makedirs(d, exist_ok=True); os.chmod(d, 0o755)
     old = [f for f in os.listdir(d) if f.endswith(".gpx")]

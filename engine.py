@@ -437,7 +437,9 @@ def load(rid):
     p = _path(rid)
     if not os.path.exists(p): raise ToolError("Unknown route_id (it may have been deleted).")
     with open(p) as f: return json.load(f)
-def save(r):
+def save(r, create=True):
+    """create=False: only update a route that still exists (background jobs must not resurrect deleted routes)."""
+    if not create and not os.path.exists(_path(r["id"])): return
     d = os.path.dirname(_path(r["id"])); os.makedirs(d, exist_ok=True)
     tmp = _path(r["id"], "route.json.tmp")
     with open(tmp, "w") as f: json.dump(r, f, separators=(",", ":"))
@@ -556,7 +558,7 @@ def refresh_osm(r):
     if r.get("bike_network") is None:
         try: r["bike_network"] = bike_network(pts)
         except Exception: pass
-    save(r)
+    save(r, create=False)
     return bool(ok) and r.get("bike_network") is not None
 
 def gpx(r):

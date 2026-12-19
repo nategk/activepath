@@ -333,6 +333,74 @@ async def open_mcp(request: Request):
     r = await handle_public(body, client)
     return JSONResponse(r) if r is not None else Response(status_code=202)
 
+# ---------------- Owner controls for the routes index (rename / delete), passkey sign-in ----------------
+import tools as _tools
+ADMIN_TTL = 12 * 3600
+ADMIN_COOKIE = "ap_admin"
+ADMIN_PATH = (PREFIX or "") + "/admin"
+
+def _admin_ok(request, mutating=False):
+    tok = request.cookies.get(ADMIN_COOKIE, "")
+    row = db().execute("SELECT * FROM tokens WHERE hash=? AND kind='admin'", (h(tok),)).fetchone() if tok else None
+    if not row or row["revoked"] or row["expires"] < now(): return False
+    if mutating:  # CSRF: SameSite=Strict cookie + same-origin + custom header
+        if request.headers.get("x-requested-with") != "activepath": return False
+        o = request.headers.get("origin")
+        if o and o.rstrip("/") not in [x.rstrip("/") for x in ORIGINS]: return False
+    return True
+
+@app.post("/admin/login/options")
+async def admin_login_options(request: Request):
+    if not _creds(db()): return err("invalid_request", "no passkey enrolled", 400)
+    t = secrets.token_urlsafe(24)
+    opts = generate_authentication_options(rp_id=RP_ID, user_verification=UserVerificationRequirement.REQUIRED,
+        allow_credentials=[PublicKeyCredentialDescriptor(id=base64url_to_bytes(r["id"])) for r in _creds(db())])
+    CHALLENGES["admin:" + t] = (opts.challenge, now() + 300)
+    return JSONResponse({"txn": t, "options": json.loads(options_to_json(opts))})
+
+@app.post("/admin/login/verify")
+async def admin_login_verify(request: Request):
+    b = await request.json(); got = CHALLENGES.pop("admin:" + str(b.get("txn")), None)
+    if not got or got[1] < now(): return err("invalid_request", "expired, try again")
+    c = db(); cred = c.execute("SELECT * FROM credentials WHERE id=?", ((b.get("credential") or {}).get("id", ""),)).fetchone()
+    if not cred: return err("access_denied", "unknown passkey", 403)
+    try:
+        v = verify_authentication_response(credential=json.dumps(b["credential"]), expected_challenge=got[0], expected_rp_id=RP_ID, expected_origin=ORIGINS,
+            credential_public_key=base64url_to_bytes(cred["public_key"]), credential_current_sign_count=cred["sign_count"], require_user_verification=True)
+    except Exception: return err("access_denied", "passkey check failed", 403)
+    c.execute("UPDATE credentials SET sign_count=? WHERE id=?", (v.new_sign_count, cred["id"]))
+    tok = secrets.token_urlsafe(32)
+    c.execute("INSERT INTO tokens(hash,kind,client_id,scope,expires,family,created) VALUES(?,?,?,?,?,?,?)", (h(tok), "admin", "index", "admin", now() + ADMIN_TTL, "admin", now()))
+    c.commit(); audit("admin:login", "index", "")
+    r = JSONResponse({"ok": True})
+    r.set_cookie(ADMIN_COOKIE, tok, max_age=ADMIN_TTL, path=ADMIN_PATH, secure=True, httponly=True, samesite="strict")
+    return r
+
+@app.get("/admin/session")
+def admin_session(request: Request): return {"owner": _admin_ok(request)}
+
+@app.post("/admin/logout")
+def admin_logout(request: Request):
+    tok = request.cookies.get(ADMIN_COOKIE, "")
+    if tok: c = db(); c.execute("UPDATE tokens SET revoked=1 WHERE hash=? AND kind='admin'", (h(tok),)); c.commit()
+    r = JSONResponse({"ok": True}); r.delete_cookie(ADMIN_COOKIE, path=ADMIN_PATH); return r
+
+@app.post("/admin/routes/{rid}/rename")
+async def admin_rename(rid: str, request: Request):
+    if not _admin_ok(request, True): return err("access_denied", "sign in again", 403)
+    name = str((await request.json()).get("name") or "").strip()
+    if not name: return err("invalid_request", "Enter a name.")
+    try: out = await asyncio.to_thread(_tools.rename_route, {"route_id": rid, "name": name[:120]})
+    except ToolError as e: return err("invalid_request", str(e), 404)
+    audit("admin:rename", "index", json.dumps({"route_id": rid, "name": name[:120]})); return {"ok": True, "name": name[:120], **{k: out[k] for k in ("share_url",)}}
+
+@app.post("/admin/routes/{rid}/delete")
+async def admin_delete(rid: str, request: Request):
+    if not _admin_ok(request, True): return err("access_denied", "sign in again", 403)
+    try: await asyncio.to_thread(_tools.delete_route, {"route_id": rid})
+    except ToolError as e: return err("invalid_request", str(e), 404)
+    audit("admin:delete", "index", rid); return {"ok": True}
+
 @app.get("/healthz")
 def healthz(): return {"ok": True}
 
