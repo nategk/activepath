@@ -86,8 +86,7 @@ select.input{appearance:none;background-image:linear-gradient(45deg,transparent 
   border-bottom:1px solid transparent;transition:border-color var(--dur) var(--ease);view-transition-name:appbar}
 .appbar.scrolled{border-bottom-color:var(--hair)}
 .appbar .lockup{--mark:36px;min-height:44px}
-.appbar .back{display:inline-flex;align-items:center;gap:6px;text-decoration:none;min-height:44px}
-.appbar .back .chev{width:12px;height:20px;flex:none}
+.appbar .back{display:inline-flex;align-items:center;text-decoration:none;min-height:44px}
 .appbar .acts{display:flex;gap:8px;align-items:center}
 .appbar .btn{min-height:40px;padding:0 16px}
 .view{view-transition-name:view}
