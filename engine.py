@@ -123,7 +123,7 @@ def ensure_tiles(points):
                    for b in range(int(math.floor(min(lo) - .05)), int(math.floor(max(lo) + .05)) + 1)})
     need = [t for t in need if not os.path.exists(os.path.join(SEGMENTS, t + ".rd5"))]
     if need and getattr(CTX, "no_download", False):
-        raise ToolError("That area isn't loaded on this planner yet. It covers the United States.")
+        raise ToolError("That area isn't loaded on this planner yet. Map data is loaded worldwide, so this usually means a place name that couldn't be found. Try a more specific address.")
     if len(need) > 12: raise ToolError(f"Route spans {len(need)} unloaded map tiles; plan shorter legs or add tiles with bin/add-region.")
     got = [t for t in need if fetch_tile(t)]
     return got

@@ -77,6 +77,9 @@ bin/selftest                 # read-only health check (BRouter, app, public endp
 bin/admin status|audit|enroll|import-passkeys|revoke-all
 bin/add-region W80_N25       # pre-download a tile (or: bin/add-region 25.77,-80.19)
 bin/install-brouter          # fresh install: engine + the four preloaded tiles
+bin/sync-tiles world         # load map tiles for an area: us | canada | mexico | europe | world
+bin/sync-tiles --refresh     # re-download tiles brouter.de has rebuilt (the monthly timer runs this)
+systemctl --user list-timers activepath-tiles.timer
 ```
 Example public exposure with Tailscale Funnel (443) paths: `/activepath` and `/.well-known/{oauth-protected-resource,oauth-authorization-server,openid-configuration}/activepath`, all pointing at Caddy `http://127.0.0.1:8080` with the same path. Use `sudo tailscale funnel --bg --https=443 --set-path=...`, never `tailscale serve --https=443`, which would turn 443 into tailnet-only.
 
@@ -86,10 +89,15 @@ Map data © OpenStreetMap contributors (ODbL). Routing: BRouter (MIT).
 1. `sudo apt install openjdk-21-jre-headless python3-venv` and clone this repo to `~/activepath`.
 2. `python3 -m venv ~/.venvs/activepath && ~/.venvs/activepath/bin/pip install -r requirements.txt`
 3. `bin/install-brouter` (engine and the four preloaded tiles).
-4. `cp deploy/env.example ~/.config/activepath/env` and set your hostname. `sudo mkdir -p /srv/activepath && sudo chown $USER /srv/activepath`
-5. Copy `deploy/*.service` to `~/.config/systemd/user/`, then `systemctl --user enable --now activepath-brouter activepath`.
-6. Add `deploy/Caddyfile.snippet` to your Caddy site and publish `/activepath` plus the three `.well-known/*/activepath` paths over HTTPS.
-7. `bin/admin enroll`, open the printed link and create a passkey. Then add `https://<your-host>/activepath/mcp` as a custom connector in Claude.
+4. Download map tiles for where people will ride: `bin/sync-tiles world` (~9.5 GB, about 30 to 60 min), or a smaller area such as `bin/sync-tiles us` (~1.8 GB), `canada`, `mexico` or `europe`. Re-run it any time; it only fetches what's missing. The public connector only routes where tiles are loaded.
+   Tiles stay local to the server: they live in `~/.local/share/activepath/segments` (read by BRouter on 127.0.0.1 only), are git-ignored (`*.rd5`) and are never copied to the public web root `/srv/activepath`.
+5. `cp deploy/env.example ~/.config/activepath/env` and set your hostname. `sudo mkdir -p /srv/activepath && sudo chown $USER /srv/activepath`
+6. Copy `deploy/*.service` and `deploy/*.timer` to `~/.config/systemd/user/`, then `systemctl --user enable --now activepath-brouter activepath activepath-tiles.timer` (the timer refreshes tiles on the 3rd of each month).
+7. Add `deploy/Caddyfile.snippet` to your Caddy site and publish `/activepath` plus the three `.well-known/*/activepath` paths over HTTPS.
+8. `bin/admin enroll`, open the printed link and create a passkey. Then add `https://<your-host>/activepath/mcp` as a custom connector in Claude.
+
+## Ideas / to do
+- **Send to Garmin device**: Garmin has a send-to-device path (Garmin Connect course import / the Connect app share target) that would be smoother than downloading a GPX and copying it over. Investigate what a share page can offer (a Connect Courses link, or a Garmin-friendly FIT export) and add it beside the GPX button.
 
 ## License
 MIT, see [LICENSE](LICENSE). The BRouter routing profiles in `brouter/profiles/` are derived from [BRouter](https://github.com/abrensch/brouter) (MIT). See [THIRD_PARTY.md](THIRD_PARTY.md).
