@@ -1,0 +1,11 @@
+#!/bin/sh
+# Fetch the BRouter engine (not kept in git) and the preloaded regions. Needs Java 17+ (apt install openjdk-21-jre-headless).
+set -e
+V=1.7.11; D="$(cd "$(dirname "$0")/.." && pwd)/brouter"
+if [ ! -f "$D/dist/brouter-$V/brouter-$V-all.jar" ]; then
+  curl -sfL -o /tmp/brouter.zip "https://github.com/abrensch/brouter/releases/download/v$V/brouter-$V.zip"
+  unzip -q -o /tmp/brouter.zip -d "$D/dist" && rm -f /tmp/brouter.zip "$D"/dist/brouter-$V/*.apk
+fi
+mkdir -p "$HOME/.local/share/activepath/segments"
+# Tucson/Arizona, LA, NYC, Milwaukee
+"$(dirname "$0")/add-region" W115_N30 W120_N30 W75_N40 W90_N40

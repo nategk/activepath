@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+brouter/dist/
+brouter/customprofiles/*
+!brouter/customprofiles/.keep
+*.rd5

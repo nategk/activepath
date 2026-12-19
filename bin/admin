@@ -1,0 +1,2 @@
+#!/bin/sh
+cd "$(dirname "$0")/.." && set -a && . "$HOME/.config/activepath/env" && set +a && exec "$HOME/.venvs/activepath/bin/python" admin.py "$@"

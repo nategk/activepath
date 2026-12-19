@@ -1,0 +1,10 @@
+#!/bin/sh
+# Read-only health check: BRouter answers, app answers, public endpoints are reachable.
+. "$HOME/.config/activepath/env"
+B=$ACTIVEPATH_ISSUER; ORIGIN=$ACTIVEPATH_ORIGINS
+printf 'brouter  '; curl -s -o /dev/null -w '%{http_code}\n' 'http://127.0.0.1:17777/brouter?lonlats=-110.9747,32.2226|-110.9600,32.2300&profile=road&format=geojson'
+printf 'app      '; curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8796/healthz
+printf 'mcp 401  '; curl -s -o /dev/null -w '%{http_code}\n' -X POST $B/mcp
+printf 'prm      '; curl -s -o /dev/null -w '%{http_code}\n' $ORIGIN/.well-known/oauth-protected-resource/activepath
+printf 'asm      '; curl -s -o /dev/null -w '%{http_code}\n' $ORIGIN/.well-known/oauth-authorization-server/activepath
+printf 'tiles    '; ls "$HOME/.local/share/activepath/segments" | tr '\n' ' '; echo

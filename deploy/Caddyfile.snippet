@@ -1,0 +1,15 @@
+	# Goes inside the :8080 site block of /etc/caddy/Caddyfile, above any catch-all handle.
+	@activepath_app path /activepath/mcp /activepath/authorize /activepath/token /activepath/register /activepath/revoke /activepath/enroll /activepath/webauthn/* /activepath/healthz /.well-known/oauth-protected-resource/activepath* /.well-known/oauth-authorization-server/activepath* /.well-known/openid-configuration/activepath*
+	handle @activepath_app {
+		reverse_proxy 127.0.0.1:8796
+	}
+	handle /activepath/* {
+		@activepath_write not method GET HEAD
+		respond @activepath_write "Read-only." 405
+		root * /srv
+		header X-Robots-Tag "noindex, nofollow"
+		header Cache-Control "public, max-age=120"
+		file_server {
+			hide .*
+		}
+	}

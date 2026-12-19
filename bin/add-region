@@ -1,0 +1,11 @@
+#!/bin/sh
+# Pre-download BRouter map tiles (5x5 degrees), e.g.: bin/add-region W115_N30   or   bin/add-region 32.22,-110.97
+# Tiles also download automatically the first time a route needs them.
+cd "$(dirname "$0")/.." || exit 1
+for arg in "$@"; do
+  "$HOME/.venvs/activepath/bin/python" -c "
+import sys, engine
+a = sys.argv[1]
+t = engine.tile_for(*map(float, a.split(','))) if ',' in a else a
+print(t, 'ok' if engine.fetch_tile(t) else 'no data (ocean?)')" "$arg"
+done

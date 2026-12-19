@@ -1,0 +1,81 @@
+# activepath
+
+A self-hosted bike route planner (e.g. on a Raspberry Pi) that you use by chatting with Claude through a remote MCP connector.
+
+You ask Claude for a ride. activepath plans it with [BRouter](https://github.com/abrensch/brouter) and returns:
+- distance and climbing
+- an elevation profile and the climbs
+- the share of the route on dedicated bike paths, roads (with or without a bike lane), gravel and trails
+- named stretches ("Rillito River Path, 3.8 mi")
+- key stops: water, restrooms, bike shops and repair stands, cafes
+- a **public share link** with a pan-and-zoom map, the elevation profile, stats, stops, and GPX, Garmin, Strava and Ride with GPS export
+- a **preview PNG** (map, stats and profile) for texting. It is also the link preview, so texting the share link shows it.
+- a **GPX** course file
+
+## How it fits together
+
+```
+claude.ai ──(HTTPS 443 /activepath/mcp, OAuth + passkey)──▶ Caddy :8080 ──▶ activepath app 127.0.0.1:8796 ──▶ BRouter 127.0.0.1:17777
+friends   ──(HTTPS 443 /activepath/<id>/, public)─────────▶ Caddy :8080 ──▶ static files in /srv/activepath/<id>/
+```
+
+- **Share pages are static files**: `index.html`, `<name>.gpx` and `preview.png`, written when a route is planned and served read-only by the existing Caddy. The app never serves them.
+- **Share links** are `https://<your-host>/activepath/<22-char random id>/`. They are unguessable and unlisted (`noindex`), and anyone with the link can view the route. `delete_route` takes one down.
+- **The connector** (`/activepath/mcp`) uses single-user OAuth 2.1 with passkey consent. Enroll a passkey with `bin/admin enroll`, or reuse one from another service on the same host with `bin/admin import-passkeys`. Only the connector paths reach the app; everything else under `/activepath/` is a read-only file server.
+- **Map data**: BRouter `.rd5` tiles (5°×5°) live in `~/.local/share/activepath/segments`. Preloaded: Arizona/Tucson (W115_N30), LA (W120_N30), NYC (W75_N40), Milwaukee (W90_N40). Any other place in the world is **downloaded automatically** the first time a route needs it (30–200 MB, about 10–60 s).
+- **Geocoding**: US Census geocoder for street addresses, then Photon, then Nominatim. All are keyless and public. **Names and stops**: Overpass (OpenStreetMap). Three mirrors are queried at once; this is best effort and fills in after the route itself.
+- **Basemap**: OpenStreetMap standard tiles. Preview-image tiles are cached in `~/.cache/activepath/tiles`.
+
+## Profiles (`brouter/profiles/`)
+| profile | file | what it does |
+|---|---|---|
+| `path` | `path.brf` | "Max bike path": BRouter's trekking profile with cost multipliers. Dedicated paths ×1, unpaved paths ×1.25, separated tracks ×2.5, quiet streets ×5, roads with a bike lane ×5.5, other roads ×8. It accepts long detours to stay on paths such as Tucson's Loop. |
+| `road` | `road.brf` | BRouter `fastbike-lowtraffic`: paved, direct, low traffic |
+| `gravel` | `gravel.brf` | BRouter `gravel` (quaelnix) |
+| `mtb` | `mtb.brf` | BRouter `mtb` with `MTB_factor 0.6` (prefers trails) and a ×4 penalty on sidewalks/footways where bikes aren't explicitly allowed |
+
+To push a route onto a specific path or road, add a via waypoint on it.
+
+## MCP tools
+`plan_route`, `compare_profiles`, `route_summary`, `elevation_profile`, `share_link`, `preview_image`, `export_gpx`, `geocode`, `list_routes`, `rename_route`, `delete_route`.
+
+## Exports
+- **Garmin**: Garmin has no public course-upload API, so use GPX → Garmin Connect → Courses → Import → Send to device.
+- **Strava**: The Strava API can't create routes, so use GPX → strava.com → My Routes → Create New Route → upload. A ride recorded on the Garmin syncs to Strava by itself.
+- **Ride with GPS**: GPX upload works today. Their API gained file-upload route creation in July 2026, but it needs an API key you request by email. Possible later extra.
+
+## Files
+| path | what |
+|---|---|
+| `~/activepath` | code (this repo). No secrets. |
+| `~/.config/activepath/env` | non-secret config (issuer, public base URL) |
+| `~/.local/share/activepath/auth.db` | OAuth state (0600): hashes of tokens and passkey public keys |
+| `~/.local/share/activepath/r/<id>/route.json` | saved routes (geometry, stats, stops) |
+| `~/.local/share/activepath/segments/*.rd5` | BRouter map tiles |
+| `/srv/activepath/<id>/` | published share pages (public) |
+| `deploy/` | copies of the systemd units, Caddy snippet, env example |
+
+## Operations
+```
+systemctl --user status activepath activepath-brouter
+journalctl --user -u activepath -n 50
+bin/selftest                 # read-only health check (BRouter, app, public endpoints)
+bin/admin status|audit|enroll|import-passkeys|revoke-all
+bin/add-region W80_N25       # pre-download a tile (or: bin/add-region 25.77,-80.19)
+bin/install-brouter          # fresh install: engine + the four preloaded tiles
+```
+Example public exposure with Tailscale Funnel (443) paths: `/activepath` and `/.well-known/{oauth-protected-resource,oauth-authorization-server,openid-configuration}/activepath`, all pointing at Caddy `http://127.0.0.1:8080` with the same path. Use `sudo tailscale funnel --bg --https=443 --set-path=...`, never `tailscale serve --https=443`, which would turn 443 into tailnet-only.
+
+Map data © OpenStreetMap contributors (ODbL). Routing: BRouter (MIT).
+
+## Setup (fresh machine)
+1. `sudo apt install openjdk-21-jre-headless python3-venv` and clone this repo to `~/activepath`.
+2. `python3 -m venv ~/.venvs/activepath && ~/.venvs/activepath/bin/pip install -r requirements.txt`
+3. `bin/install-brouter` (engine and the four preloaded tiles).
+4. `cp deploy/env.example ~/.config/activepath/env` and set your hostname. `sudo mkdir -p /srv/activepath && sudo chown $USER /srv/activepath`
+5. Copy `deploy/*.service` to `~/.config/systemd/user/`, then `systemctl --user enable --now activepath-brouter activepath`.
+6. Add `deploy/Caddyfile.snippet` to your Caddy site and publish `/activepath` plus the three `.well-known/*/activepath` paths over HTTPS.
+7. `bin/admin enroll`, open the printed link and create a passkey. Then add `https://<your-host>/activepath/mcp` as a custom connector in Claude.
+
+## License
+MIT, see [LICENSE](LICENSE). The BRouter routing profiles in `brouter/profiles/` are derived from [BRouter](https://github.com/abrensch/brouter) (MIT). See [THIRD_PARTY.md](THIRD_PARTY.md).

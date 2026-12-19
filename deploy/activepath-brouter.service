@@ -1,0 +1,12 @@
+[Unit]
+Description=activepath: BRouter bike routing engine (loopback 127.0.0.1:17777)
+After=network-online.target
+[Service]
+ExecStart=%h/activepath/brouter/run.sh
+Restart=always
+RestartSec=5
+Nice=5
+CPUQuota=200%
+NoNewPrivileges=yes
+[Install]
+WantedBy=default.target

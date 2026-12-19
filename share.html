@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{TITLE}}</title>
+<meta name="description" content="{{DESC}}">
+<meta name="robots" content="noindex,nofollow">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{TITLE}}">
+<meta property="og:description" content="{{DESC}}">
+<meta property="og:url" content="{{URL}}">
+<meta property="og:image" content="{{IMG}}">
+<meta property="og:image:width" content="1080">
+<meta property="og:image:height" content="1350">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
+<style>
+:root{--bg:#fafaf9;--card:#fff;--ink:#111827;--mute:#6b7280;--line:#e5e7eb;--acc:#16a34a;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+.wrap{max-width:980px;margin:0 auto;padding:16px}
+h1{font-size:1.5rem;line-height:1.2;margin:.2rem 0 .3rem}
+.chip{display:inline-block;font-size:.8rem;padding:.15rem .55rem;border-radius:99px;background:#dcfce7;color:#166534;font-weight:600}
+.sub{color:var(--mute);font-size:.9rem}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.stat b{display:block;font-size:1.35rem;font-variant-numeric:tabular-nums}
+.stat span{color:var(--mute);font-size:.8rem}
+#map{height:58vh;min-height:340px;max-height:620px;border-radius:14px;border:1px solid var(--line);z-index:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:12px}
+.card h2{font-size:1rem;margin:0 0 .5rem}
+.bar{display:flex;height:12px;border-radius:6px;overflow:hidden;margin:4px 0 8px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.85rem;color:#374151}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+#prof{width:100%;height:170px;display:block;touch-action:none;cursor:crosshair}
+#readout{font-size:.85rem;color:var(--mute);min-height:1.3em;font-variant-numeric:tabular-nums}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.btn{appearance:none;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:600;padding:.6rem .9rem;border-radius:10px;text-decoration:none;cursor:pointer}
+.btn.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
+.help{display:none;margin-top:10px;font-size:.9rem;background:#f3f4f6;border-radius:10px;padding:10px 12px}
+.help.on{display:block}.help ol{margin:.3rem 0 0;padding-left:1.2rem}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+td{padding:.38rem .2rem;border-top:1px solid var(--line);vertical-align:top}
+td.n{text-align:right;color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
+tr.click{cursor:pointer}tr.click:hover{background:#f9fafb}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+footer{color:var(--mute);font-size:.78rem;margin:18px 0 8px}
+footer a{color:inherit}
+@media (max-width:700px){.stats{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}#map{height:50vh}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <span class="chip" id="chip"></span>
+  <h1 id="title"></h1>
+  <div class="sub" id="sub"></div>
+  <div class="stats" id="stats"></div>
+  <div id="map"></div>
+
+  <div class="card">
+    <h2>Elevation</h2>
+    <canvas id="prof"></canvas>
+    <div id="readout">Drag along the profile to see where you are on the map.</div>
+  </div>
+
+  <div class="card">
+    <h2>Paths, roads &amp; gravel</h2>
+    <div class="bar" id="bar"></div>
+    <div class="legend" id="legend"></div>
+  </div>
+
+  <div class="card">
+    <h2>Take it with you</h2>
+    <div class="btns">
+      <a class="btn primary" id="gpx" download>Download GPX</a>
+      <button class="btn" data-help="garmin">Garmin</button>
+      <button class="btn" data-help="strava">Strava</button>
+      <button class="btn" data-help="rwgps">Ride with GPS</button>
+      <a class="btn" id="png" target="_blank" rel="noopener">Preview image</a>
+    </div>
+    <div class="help" id="help-garmin"><b>Garmin Connect</b> (no direct upload from other sites, so it goes through the GPX file):
+      <ol><li>Tap <b>Download GPX</b>.</li>
+      <li>Open <a href="https://connect.garmin.com/app/courses" target="_blank" rel="noopener">Garmin Connect → Courses</a> on a computer, then choose <b>Import</b> and pick the file.</li>
+      <li>Save it as a cycling course, then use <b>Send to device</b>. On the phone app: Training &amp; Planning → Courses.</li></ol></div>
+    <div class="help" id="help-strava"><b>Strava</b> has no way for other sites to add a route directly, so it goes through the GPX file:
+      <ol><li>Tap <b>Download GPX</b>.</li>
+      <li>On the Strava website: <a href="https://www.strava.com/athlete/routes" target="_blank" rel="noopener">My Routes</a> → Create New Route → upload icon → pick the file → Save.</li>
+      <li>Or just ride it from Garmin: the finished ride syncs to Strava on its own.</li></ol></div>
+    <div class="help" id="help-rwgps"><b>Ride with GPS</b>:
+      <ol><li>Tap <b>Download GPX</b>.</li>
+      <li>Open <a href="https://ridewithgps.com/upload" target="_blank" rel="noopener">ridewithgps.com/upload</a>, upload the file, and save it as a route.</li></ol></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card"><h2>The ride, stretch by stretch</h2><table id="segs"></table></div>
+    <div class="card"><h2>Stops along the way</h2><table id="stops"></table></div>
+  </div>
+  <div class="card" id="climbcard" style="display:none"><h2>Climbs</h2><table id="climbs"></table></div>
+
+  <footer>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Routing by BRouter. Times are estimates. Check local conditions and closures before you ride.</footer>
+</div>
+<script id="data" type="application/json">{{DATA}}</script>
+<script>
+const D = JSON.parse(document.getElementById('data').textContent);
+const MI = 1609.344, $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtT = m => m >= 60 ? `${Math.floor(m/60)}h ${String(m%60).padStart(2,'0')}m` : `${m} min`;
+const s = D.stats, G = D.geom, total = G[G.length-1][3];
+
+$('chip').textContent = D.profile + ' route';
+$('title').textContent = D.name;
+$('sub').textContent = D.waypoints.map(w => w.label.split(',')[0]).join(' → ');
+$('stats').innerHTML = [
+  [`${s.distance_mi.toFixed(1)} mi`, `distance · ${s.distance_km.toFixed(1)} km`],
+  [`${s.gain_ft.toLocaleString()} ft`, `climbing · ${s.gain_m} m`],
+  [fmtT(s.est_time_min), `est. moving at ~${D.avg_mph} mph`],
+  [`${Math.round(D.share.bike_path)}%`, 'on bike paths']
+].map(([b, t]) => `<div class="stat"><b>${b}</b><span>${t}</span></div>`).join('');
+
+const gpxUrl = D.gpx; $('gpx').href = gpxUrl; $('gpx').setAttribute('download', gpxUrl); $('png').href = 'preview.png';
+document.querySelectorAll('[data-help]').forEach(b => b.onclick = () => {
+  const el = $('help-' + b.dataset.help), on = !el.classList.contains('on');
+  document.querySelectorAll('.help').forEach(h => h.classList.remove('on')); if (on) el.classList.add('on');
+});
+
+// breakdown bar
+const cats = Object.keys(D.labels).filter(c => D.share[c] > 0);
+$('bar').innerHTML = cats.map(c => `<div style="width:${D.share[c]}%;background:${D.colors[c]}" title="${D.labels[c]}"></div>`).join('');
+$('legend').innerHTML = cats.filter(c => D.share[c] >= 0.5).map(c =>
+  `<span><i style="background:${D.colors[c]}"></i>${D.labels[c]} ${Math.round(D.share[c])}% · ${(D.share[c]/100*s.distance_mi).toFixed(1)} mi</span>`).join('');
+
+// map
+const map = L.map('map', {zoomControl: true, scrollWheelZoom: true});
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
+const all = G.map(p => [p[0], p[1]]);
+L.polyline(all, {color: '#fff', weight: 9, opacity: .95}).addTo(map);
+let k = 0;
+for (const [a, b, c] of D.ivs) {
+  const seg = [];
+  while (k < G.length && G[k][3] <= b) { if (G[k][3] >= a - 1) seg.push(all[k]); k++; }
+  if (k < G.length) seg.push(all[k]);
+  if (seg.length > 1) L.polyline(seg, {color: D.colors[c], weight: 5, opacity: 1}).bindTooltip(D.labels[c], {sticky: true}).addTo(map);
+  k = Math.max(0, k - 1);
+}
+const pin = (ll, fill, r, tip) => L.circleMarker(ll, {radius: r, color: '#fff', weight: 3, fillColor: fill, fillOpacity: 1}).bindTooltip(tip).addTo(map);
+D.waypoints.forEach((w, i) => pin([w.lat, w.lon], i === 0 ? '#16a34a' : i === D.waypoints.length - 1 ? '#111827' : '#fff', i === 0 || i === D.waypoints.length-1 ? 9 : 6,
+  `${i === 0 ? 'Start' : i === D.waypoints.length - 1 ? 'Finish' : 'Via'}: ${esc(w.label)}`));
+const STOPC = {'Water': '#0ea5e9', 'Restroom': '#8b5cf6', 'Bike repair stand': '#f97316', 'Bike shop': '#f97316', 'Cafe': '#a16207', 'Convenience store': '#64748b'};
+const stopMarks = D.stops.map(st => L.circleMarker([st.lat, st.lon], {radius: 5, color: '#fff', weight: 2, fillColor: STOPC[st.kind] || '#64748b', fillOpacity: 1})
+  .bindTooltip(`${esc(st.name)}${st.name !== st.kind ? ' (' + esc(st.kind) + ')' : ''} · mi ${st.mi.toFixed(1)}`).addTo(map));
+map.fitBounds(L.latLngBounds(all), {padding: [24, 24]});
+const here = L.circleMarker(all[0], {radius: 7, color: '#111827', weight: 3, fillColor: '#facc15', fillOpacity: 1});
+
+// elevation profile (canvas)
+const cv = $('prof'), ctx = cv.getContext('2d');
+let W, H, lo, hi, padL = 44, padB = 22, padT = 8;
+function idxAt(d) { let a = 0, b = G.length - 1; while (b - a > 1) { const m = (a + b) >> 1; if (G[m][3] < d) a = m; else b = m; } return b; }
+function catAt(d) { for (const iv of D.ivs) if (d <= iv[1]) return iv[2]; return D.ivs[D.ivs.length-1][2]; }
+function draw(cursor) {
+  const dpr = window.devicePixelRatio || 1; W = cv.clientWidth; H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  const e = G.map(p => p[2]); lo = Math.min(...e); hi = Math.max(...e); const span = Math.max(hi - lo, 150); lo -= span * .08; hi = lo + span * 1.2;
+  const X = d => padL + d / total * (W - padL - 6), Y = v => padT + (H - padT - padB) * (1 - (v - lo) / (hi - lo));
+  ctx.font = '11px system-ui'; ctx.fillStyle = '#9ca3af'; ctx.strokeStyle = '#eef0f2'; ctx.lineWidth = 1;
+  for (let i = 0; i <= 3; i++) { const v = lo + (hi - lo) * i / 3; ctx.beginPath(); ctx.moveTo(padL, Y(v)); ctx.lineTo(W, Y(v)); ctx.stroke(); ctx.fillText(Math.round(v / 10) * 10 + '′', 2, Y(v) + 4); }
+  const mi = total / MI, step = [0.5, 1, 2, 5, 10, 20, 50].find(t => mi / t <= 8);
+  for (let v = 0; v <= mi + 1e-9; v += step) ctx.fillText(v + (v === 0 ? ' mi' : ''), X(v * MI) - 4, H - 6);
+  for (let px = padL; px < W - 6; px++) {
+    const d = (px - padL) / (W - padL - 6) * total, i = idxAt(d), c = D.colors[catAt(d)];
+    ctx.strokeStyle = c + '66'; ctx.beginPath(); ctx.moveTo(px + .5, Y(G[i][2])); ctx.lineTo(px + .5, H - padB); ctx.stroke();
+  }
+  ctx.strokeStyle = '#111827'; ctx.lineWidth = 1.6; ctx.beginPath();
+  G.forEach((p, i) => i ? ctx.lineTo(X(p[3]), Y(p[2])) : ctx.moveTo(X(p[3]), Y(p[2]))); ctx.stroke();
+  if (cursor != null) {
+    const i = idxAt(cursor); ctx.strokeStyle = '#111827'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(X(G[i][3]), padT); ctx.lineTo(X(G[i][3]), H - padB); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(X(G[i][3]), Y(G[i][2]), 4, 0, 7); ctx.fill(); ctx.stroke();
+  }
+}
+function showAt(d) {
+  const i = idxAt(d); draw(d); here.setLatLng(all[i]).addTo(map);
+  const j = Math.max(0, idxAt(d - 150)), gr = G[i][3] > G[j][3] ? (G[i][2] - G[j][2]) / 3.28084 / (G[i][3] - G[j][3]) * 100 : 0;
+  $('readout').textContent = `Mile ${(G[i][3] / MI).toFixed(1)} · ${G[i][2].toLocaleString()} ft · ${gr >= 0 ? '+' : ''}${gr.toFixed(1)}% · ${D.labels[catAt(d)]}`;
+}
+function evD(ev) { const r = cv.getBoundingClientRect(), x = (ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left; return Math.max(0, Math.min(1, (x - padL) / (r.width - padL - 6))) * total; }
+cv.addEventListener('pointermove', ev => showAt(evD(ev)));
+cv.addEventListener('pointerdown', ev => showAt(evD(ev)));
+cv.addEventListener('pointerleave', () => { draw(); map.removeLayer(here); });
+map.on('mousemove', ev => {
+  let best = 1e9, bi = -1; const step = Math.max(1, Math.floor(G.length / 1500));
+  for (let i = 0; i < G.length; i += step) { const dd = map.distance(ev.latlng, all[i]); if (dd < best) { best = dd; bi = i; } }
+  const px = best / (40075016 * Math.cos(ev.latlng.lat * Math.PI / 180) / Math.pow(2, map.getZoom() + 8));
+  if (px < 18) { draw(G[bi][3]); } else draw();
+});
+window.addEventListener('resize', () => draw()); draw();
+
+// tables
+const go = (lat, lon, z) => { map.setView([lat, lon], z || 16); window.scrollTo({top: $('map').offsetTop - 10, behavior: 'smooth'}); };
+$('segs').innerHTML = D.segments.map((g, i) => {
+  const mid = G[idxAt((g.from_mi + g.to_mi) / 2 * MI)];
+  return `<tr class="click" data-i="${i}" data-ll="${mid[0]},${mid[1]}"><td><span class="dot" style="background:${D.colors[g.cat]}"></span>${esc(g.name)}${g.name !== g.type ? ` <span class="sub">· ${esc(g.type)}</span>` : ''}</td><td class="n">${g.miles.toFixed(1)} mi</td><td class="n">mi ${g.from_mi.toFixed(1)}</td></tr>`;
+}).join('');
+$('segs').querySelectorAll('tr').forEach(tr => tr.onclick = () => { const [a, b] = tr.dataset.ll.split(',').map(Number); go(a, b, 15); });
+$('stops').innerHTML = D.stops.length ? D.stops.map((st, i) =>
+  `<tr class="click" data-i="${i}"><td><span class="dot" style="background:${STOPC[st.kind] || '#64748b'}"></span>${esc(st.name)}${st.name !== st.kind ? ` <span class="sub">· ${esc(st.kind)}</span>` : ''}${st.hours ? `<div class="sub">${esc(st.hours)}</div>` : ''}</td><td class="n">mi ${st.mi.toFixed(1)}</td><td class="n">${st.off_route_m < 30 ? 'on route' : st.off_route_m + ' m off'}</td></tr>`).join('')
+  : '<tr><td class="sub">No water, restroom or shop data found along this route yet.</td></tr>';
+$('stops').querySelectorAll('tr[data-i]').forEach(tr => tr.onclick = () => { const st = D.stops[+tr.dataset.i]; go(st.lat, st.lon, 17); stopMarks[+tr.dataset.i].openTooltip(); });
+if (D.climbs.length) {
+  $('climbcard').style.display = '';
+  $('climbs').innerHTML = D.climbs.map(c => `<tr><td>From mile ${c.start_mi}</td><td class="n">${c.length_mi} mi</td><td class="n">+${c.gain_ft} ft</td><td class="n">${c.avg_grade_pct}% avg</td></tr>`).join('');
+}
+</script>
+</body>
+</html>
