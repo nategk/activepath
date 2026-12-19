@@ -27,6 +27,9 @@ friends   ──(HTTPS 443 /activepath/<id>/, public)─────────
 - **Basemap**: CyclOSM bike map by default (OpenStreetMap standard as an alternative), toned toward the brand paper colour. Toggleable layers: official bike paths, route coloured by type, planned stops, tour highlights, water/restrooms/shops. Preview-image tiles are cached in `~/.cache/activepath/tiles-cyclosm`.
 - **Look**: the Active Path brand (Field Kit): Instrument Sans (SIL OFL, self-hosted), Olive/Sand/Paper/Meadow/Ochre palette, Sun red reserved for the sun mark and the active route. Fonts, sun mark and favicons live in `static/` and are copied to `<public>/assets/` on publish.
 
+## Routes index
+Tapping the logo on any page opens `/activepath/`, a static list of every published route with its author, distance, climbing and created date, filterable by road or dirt. It has a **Create new** button that leads to the start page. It is rebuilt whenever a route is published or deleted. Your routes show `ACTIVEPATH_OWNER_NAME` as author. Visitor routes show the `author` name the visitor gives, or "a visitor via Claude/ChatGPT". A route saved with `"listed": false` keeps its share page but stays off the index.
+
 ## Public connector (anyone can plan)
 Share pages have a **Plan your own ride** button that leads to `/activepath/start/`. That page walks a visitor through adding Active Path to their own Claude or ChatGPT, with a copy button for the link and a form that writes their first message. The connector it hands out is `/activepath/open/mcp`. It needs no login, is separate from the owner's `/activepath/mcp`, and is deliberately narrow:
 - **Tools**: `plan_route` (new routes only), `compare_profiles`, `route_summary`, `elevation_profile`, `preview_image`, `export_gpx`, `geocode`. Visitors can't list, rename, delete or update routes.

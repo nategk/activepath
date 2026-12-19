@@ -28,6 +28,30 @@ def publish_assets():
         with open(dst + ".tmp", "wb") as f: f.write(data)
         os.chmod(dst + ".tmp", 0o644); os.replace(dst + ".tmp", dst)
 
+OWNER_NAME = os.environ.get("ACTIVEPATH_OWNER_NAME", "Owner")
+
+def author_of(r):
+    if r.get("author"): return r["author"]
+    if r.get("source") == "public":
+        return "a visitor" + {"claude": " via Claude", "chatgpt": " via ChatGPT"}.get(r.get("client"), "")
+    return OWNER_NAME
+
+def publish_index():
+    """Rewrite <public>/index.html: every listed route with author and created date, newest first."""
+    rows = []
+    for rid in os.listdir(engine.RDIR):
+        try: r = engine.load(rid)
+        except Exception: continue
+        if r.get("listed", True) is False or not os.path.isdir(os.path.join(PUBLIC, rid)): continue
+        rows.append({"id": rid, "name": r["name"], "author": author_of(r), "created": r["created"], "profile": r["profile"],
+                     "label": engine.PROFILE_LABEL[r["profile"]], "mi": r["stats"]["distance_mi"], "ft": r["stats"]["gain_ft"]})
+    rows.sort(key=lambda x: -x["created"])
+    tpl = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "index.html")).read()
+    html = tpl.replace("{{DATA}}", json.dumps(rows, separators=(",", ":")).replace("</", "<\\/"))
+    tmp = os.path.join(PUBLIC, ".index.html.tmp")
+    with open(tmp, "w") as f: f.write(html)
+    os.chmod(tmp, 0o644); os.replace(tmp, os.path.join(PUBLIC, "index.html"))
+
 def publish(r):
     """Write index.html, <slug>.gpx, preview.png for one route (atomic per file)."""
     publish_assets()
@@ -40,12 +64,14 @@ def publish(r):
         os.chmod(tmp, 0o644); os.replace(tmp, os.path.join(d, fn))
     for fn in old:
         if fn not in files: os.remove(os.path.join(d, fn))
+    publish_index()
 
 def unpublish(rid):
     d = os.path.join(PUBLIC, rid)
     if os.path.isdir(d):
         for f in os.listdir(d): os.remove(os.path.join(d, f))
         os.rmdir(d)
+    publish_index()
 
 def links(r):
     u = f"{BASE}/{r['id']}/"
@@ -75,6 +101,8 @@ def plan_route(a):
     r = engine.build(a["waypoints"], a.get("profile", "path"), a.get("name") or (keep or {}).get("name"), a.get("region"), bool(a.get("round_trip")),
                      a.get("avg_speed_mph"), osm=False, no_repeat=bool(a.get("no_repeat")), avoid=a.get("avoid"))
     if a.get("_source"): r["source"], r["client"] = a["_source"], a.get("_client")
+    if a.get("author"): r["author"] = str(a["author"]).strip()[:40]
+    elif keep and keep.get("author"): r["author"] = keep["author"]
     if keep:
         new_id = r["id"]; r["id"] = keep["id"]; r["created"] = keep["created"]; engine.delete(new_id); unpublish(new_id)
     engine.save(r); publish(r)
@@ -164,6 +192,7 @@ TOOLS = {  # name: (annotations, description, schema, fn)
          "no_repeat": {"type": "boolean", "description": "For loops: later legs avoid roads already ridden (except near their own start/end)"},
          "avoid": {"type": "array", "maxItems": 50, "description": "Areas the route must not enter, e.g. to force a shortcut instead of riding all the way around",
                    "items": {"type": "object", "properties": {"lat": {"type": "number"}, "lon": {"type": "number"}, "radius_m": {"type": "number", "description": "20-5000, default 300"}}, "required": ["lat", "lon"]}},
+         "author": {"type": "string", "description": "Name shown as the route's author on the routes index (optional)"},
          "route_id": {"type": "string", "description": "Update this existing route in place (keeps its share link)"}},
          "required": ["waypoints"]}, plan_route),
     "compare_profiles": (dict(W, title="Compare road / gravel / path"),

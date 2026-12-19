@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Routes · Active Path</title>
+<meta name="description" content="Bike routes planned with Active Path.">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#ECE5D0">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="assets/brand.css">
+<style>
+.wrap{max-width:960px;margin:0 auto;padding:calc(var(--edge) + env(safe-area-inset-top)) var(--edge) 48px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:32px}
+.head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 20px;margin-bottom:20px}
+.head p{margin:6px 0 0}
+.tabs{max-width:420px;margin-bottom:8px}
+ul{list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
+li{border-bottom:1px solid var(--hair)}
+li a{display:grid;grid-template-columns:1fr auto;gap:4px 20px;align-items:baseline;padding:16px 4px;text-decoration:none;min-height:44px;transition:background var(--dur) var(--ease)}
+li a:hover{background:var(--tint-soft)}
+li a:focus-visible{outline-offset:-2px;box-shadow:none}
+.name{font-weight:600;font-size:20px;line-height:28px;letter-spacing:-.01em}
+.stats{font:500 16px/24px var(--font);white-space:nowrap;text-align:right}
+.meta{grid-column:1/-1;font:500 14px/20px var(--font);color:var(--mut)}
+.empty{padding:24px 4px;color:var(--mut)}
+footer{color:var(--mut);font:500 14px/20px var(--font);margin-top:44px;padding-top:16px;border-top:1px solid var(--rule)}
+@media(max-width:600px){li a{grid-template-columns:1fr}.stats{text-align:left}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><a class="lockup" href="./" aria-label="Active Path"><img src="assets/foothills-red-disc.svg" alt="" width="44" height="44"><span>Active<br>Path</span></a></div>
+  <div class="head">
+    <div><h1>Routes</h1><p class="muted" id="count"></p></div>
+    <a class="btn primary" href="start/">Create new</a>
+  </div>
+  <div class="tabs" role="tablist" aria-label="Filter routes">
+    <button role="tab" aria-selected="true" data-f="all">All</button>
+    <button role="tab" aria-selected="false" data-f="road" tabindex="-1">Road &amp; paths</button>
+    <button role="tab" aria-selected="false" data-f="dirt" tabindex="-1">Gravel &amp; MTB</button>
+  </div>
+  <ul id="list"></ul>
+  <footer>Every route here has a public map page. Routing by BRouter · map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors.</footer>
+</div>
+<script id="data" type="application/json">{{DATA}}</script>
+<script>
+const R = JSON.parse(document.getElementById('data').textContent), $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtDate = t => new Date(t * 1000).toLocaleDateString(undefined, {year: 'numeric', month: 'short', day: 'numeric'});
+const DIRT = new Set(['gravel', 'mtb']);
+let f = 'all';
+function draw() {
+  const rows = R.filter(r => f === 'all' || (f === 'dirt') === DIRT.has(r.profile));
+  $('count').textContent = `${rows.length} route${rows.length === 1 ? '' : 's'}`;
+  $('list').innerHTML = rows.length ? rows.map(r => `<li><a href="${encodeURIComponent(r.id)}/">
+      <span class="name">${esc(r.name)}</span>
+      <span class="stats">${r.mi.toFixed(1)} mi · ${r.ft.toLocaleString()} ft</span>
+      <span class="meta">${esc(r.label)} · by ${esc(r.author)} · ${fmtDate(r.created)}</span></a></li>`).join('')
+    : '<li class="empty">No routes here yet.</li>';
+}
+const tabs = [...document.querySelectorAll('[role=tab]')];
+function pick(t) { f = t.dataset.f; tabs.forEach(x => { const on = x === t; x.setAttribute('aria-selected', on); x.tabIndex = on ? 0 : -1; }); draw(); }
+tabs.forEach((t, i) => { t.onclick = () => pick(t); t.onkeydown = e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { const n = tabs[(i + d + tabs.length) % tabs.length]; n.focus(); pick(n); } }; });
+draw();
+</script>
+</body>
+</html>

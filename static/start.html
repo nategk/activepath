@@ -37,7 +37,7 @@ footer{color:var(--mut);font:500 14px/20px var(--font);margin-top:44px;padding-t
 </head>
 <body>
 <div class="wrap">
-  <header><a class="lockup" href="./" aria-label="Active Path"><img src="../assets/foothills-red-disc.svg" alt="" width="44" height="44"><span>Active<br>Path</span></a></header>
+  <header><a class="lockup" href="../" aria-label="All Active Path routes"><img src="../assets/foothills-red-disc.svg" alt="" width="44" height="44"><span>Active<br>Path</span></a></header>
   <img class="hero" src="../assets/valley.jpg" srcset="../assets/valley-610.jpg 610w, ../assets/valley.jpg 1220w" sizes="(max-width:780px) 100vw, 740px" alt="Illustrated foothills with a red route climbing through a green valley" width="1220" height="690">
   <div class="overline muted">Plan your own ride</div>
   <h1 class="display">Follow the foothills.</h1>
@@ -106,7 +106,7 @@ footer{color:var(--mut);font:500 14px/20px var(--font);margin-top:44px;padding-t
   <section>
     <div class="card">
       <span class="badge">Good to know</span>
-      <p>Works in Arizona, southern California, the New York area and the Milwaukee/Chicago area for now. Each route gets a public, unlisted map page that anyone with the link can open, and it's kept on this planner, so leave anything private out of route names and notes.</p>
+      <p>Works in Arizona, southern California, the New York area and the Milwaukee/Chicago area for now. Each route gets a public map page and is listed on the <a href="../">Active Path routes page</a> with the name you give as author, so leave anything private out of route names, notes and start points.</p>
     </div>
   </section>
 
@@ -144,7 +144,7 @@ function build() {
   if (len) s += `, about ${len}`;
   s += '.';
   if (extra) s += ` Stops/wishes: ${extra}.`;
-  return s + ' Send me the share link with a short summary (distance, climbing, how much is on bike paths).';
+  return s + ' Ask me what name to show as the author, then send me the share link with a short summary (distance, climbing, how much is on bike paths).';
 }
 function sync() {
   if (!edited) $('prompt').value = build();

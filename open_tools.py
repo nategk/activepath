@@ -48,6 +48,7 @@ def plan_route(a, client):
     args = {"waypoints": wps, "profile": a.get("profile", "quiet"), "name": str(a.get("name") or "")[:100] or None,
             "round_trip": bool(a.get("round_trip")), "no_repeat": bool(a.get("no_repeat")),
             "avoid": (a.get("avoid") or [])[:10], "_wait": 20}
+    if a.get("author"): args["author"] = str(a["author"])[:40]
     if a.get("avg_speed_mph"): args["avg_speed_mph"] = max(4.0, min(30.0, float(a["avg_speed_mph"])))
     args.update(_source="public", _client=client)
     return tools.plan_route(args)
@@ -64,6 +65,7 @@ def _ro(name): return lambda a, client=None: tools.TOOLS[name][3](a)
 T = tools.TOOLS
 _plan_props = {k: v for k, v in T["plan_route"][2]["properties"].items() if k != "route_id"}
 _plan_props["waypoints"] = dict(_plan_props["waypoints"], maxItems=15)
+_plan_props["author"] = {"type": "string", "description": "The user's first name or handle, shown as the author on the public routes index. Ask the user; leave out if they prefer not to say."}
 PUBLIC = {  # name: (annotations, description, schema, fn(args, client), counts_against_rate)
     "plan_route": (T["plan_route"][0], T["plan_route"][1] + " Default profile here: quiet.",
                    {"type": "object", "properties": _plan_props, "required": ["waypoints"]}, plan_route, True),
@@ -83,4 +85,4 @@ INSTRUCTIONS = ("Active Path: a bike route planner. Plan rides with plan_route: 
     "path (max dedicated bike paths), road, gravel, mtb. Add kind:'stop' waypoints for planned stops (food, coffee, breweries) "
     "and kind:'sight' for tour highlights. Always give the user the share_url (an interactive map page with elevation, stats "
     "and GPX/Garmin/Strava export) and summarize distance (mi), climbing (ft) and % on bike paths. Coverage: Arizona, "
-    "southern California, the New York area and the Milwaukee/Chicago area. Share links are public but unlisted.")
+    "southern California, the New York area and the Milwaukee/Chicago area. Every route gets a public map page and is listed, with its author name, on the Active Path routes index.")
