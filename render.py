@@ -123,15 +123,21 @@ def preview_png(r):
     ImageDraw.Draw(mask).rounded_rectangle([0, 0, mp.size[0] - 1, mp.size[1] - 1], radius=28, fill=255)
     img.paste(mp, (M, M), mask)
     # lockup over the map: glass chip, stacked name, sun disc to the right
-    chip = Image.new("RGBA", (176, 84), _rgb(PAPER) + (225,)); cm = Image.new("L", chip.size, 0)
-    ImageDraw.Draw(cm).rounded_rectangle([0, 0, 175, 83], radius=18, fill=255); img.paste(chip, (M + 16, M + 16), cm)
-    fl = F(26); d.text((M + 32, M + 30), "Active", fill=OLIVE, font=fl); d.text((M + 32, M + 52), "Path", fill=OLIVE, font=fl)
-    disc = Image.open(DISC).convert("RGBA").resize((44, 44), Image.LANCZOS); img.paste(disc, (M + 126, M + 36), disc)
+    # lockup per the brand signature: Foothills disc on the left, stacked name (Regular, -4%) on the right
+    mk = 48; fs = round(mk * .653); lh = round(mk * .544); gap = round(mk * .238)
+    fl = F(fs); tw = max(d.textlength("Active", font=fl), d.textlength("Path", font=fl))
+    cw_, ch_ = int(16 + mk + gap + tw + 18), mk + 28
+    chip = Image.new("RGBA", (cw_, ch_), _rgb(PAPER) + (235,)); cm = Image.new("L", chip.size, 0)
+    ImageDraw.Draw(cm).rounded_rectangle([0, 0, cw_ - 1, ch_ - 1], radius=18, fill=255); img.paste(chip, (M + 16, M + 16), cm)
+    disc = Image.open(DISC).convert("RGBA").resize((mk, mk), Image.LANCZOS); img.paste(disc, (M + 32, M + 30), disc)
+    tx = M + 32 + mk + gap; ty = M + 30 + mk / 2
+    cap = fl.getbbox("A", anchor="ls")[1] * -1; b1 = ty - (lh + cap) / 2 + cap
+    d.text((tx, b1), "Active", fill=OLIVE, font=fl, anchor="ls"); d.text((tx, b1 + lh), "Path", fill=OLIVE, font=fl, anchor="ls")
     s = r["stats"]; y = MH + 22
-    d.text((M, y), f'{engine.PROFILE_LABEL[r["profile"]]} route'.upper(), fill=MUTED, font=F(17, "Medium"))
+    d.text((M, y), f'{engine.PROFILE_LABEL[r["profile"]]} route'.upper(), fill=MUTED, font=F(17, "SemiBold"))
     title = r["name"]; sz = 44
-    while sz > 34 and ImageDraw.Draw(img).textlength(title, font=F(sz)) > W - 2 * M: sz -= 2
-    f = F(sz)
+    while sz > 34 and ImageDraw.Draw(img).textlength(title, font=F(sz, "SemiBold")) > W - 2 * M: sz -= 2
+    f = F(sz, "SemiBold")
     while d.textlength(title, font=f) > W - 2 * M and len(title) > 10: title = title[:-2]
     if title != r["name"]: title = title.rstrip(" ,:&") + "…"
     d.text((M, y + 26), title, fill=OLIVE, font=f)
@@ -143,7 +149,7 @@ def preview_png(r):
              (f'{int(r["share_pct"]["bike_path"] + 0.5)}%', "on bike paths")]
     cw = (W - 2 * M) / 4
     for i, (v, l) in enumerate(cells):
-        d.text((M + i * cw, y), v, fill=OLIVE, font=F(40)); d.text((M + i * cw, y + 50), l, fill=MUTED, font=F(19))
+        d.text((M + i * cw, y), v, fill=OLIVE, font=F(40, "SemiBold")); d.text((M + i * cw, y + 50), l, fill=MUTED, font=F(19))
     y += 92
     # type bar (pill) + key
     bar = Image.new("RGB", (W - 2 * M, 12), PAPER); bd = ImageDraw.Draw(bar); x = 0
