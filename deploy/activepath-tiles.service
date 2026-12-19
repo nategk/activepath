@@ -1,0 +1,9 @@
+[Unit]
+Description=activepath: refresh BRouter map tiles from brouter.de
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/activepath
+ExecStart=%h/.venvs/activepath/bin/python bin/sync-tiles --refresh
+Nice=10
+IOSchedulingClass=idle
